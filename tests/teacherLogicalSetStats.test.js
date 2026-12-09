@@ -233,17 +233,3 @@ test("aggregation does not rewrite exact historical attempt_id or raw set_id", (
 
   assert.deepEqual(attempts, snapshot);
 });
-
-test("server and UI use batched logical mapping, item identity, and raw drill-down compatibility", () => {
-  const route = fs.readFileSync(path.join(projectRoot, "app/api/teacher/stats/route.ts"), "utf8");
-  const dashboard = fs.readFileSync(path.join(projectRoot, "components/TeacherDashboard.tsx"), "utf8");
-
-  assert.match(route, /Promise\.all\([\s\S]*practice_items[\s\S]*practice_item_sources/);
-  assert.match(route, /buildTeacherLogicalSetSummaries\(\{[\s\S]*attempts:\s*attemptRows/);
-  assert.doesNotMatch(route, /for\s*\([^)]*logical[^)]*\)[\s\S]{0,300}\.from\("attempts"\)/i);
-  assert.match(dashboard, /href=\{`\/teacher\/sets\/\$\{encodeURIComponent\(set\.itemId\)\}`\}/);
-  assert.doesNotMatch(dashboard, /历史原始来源|logicalSet\.sourceSetIds\.map/);
-  assert.match(route, /attemptId:\s*attempt\.attempt_id/);
-  assert.match(route, /setId:\s*attempt\.set_id/);
-  assert.doesNotMatch(dashboard, /encodeURIComponent\(set\.displayNumber\)/);
-});

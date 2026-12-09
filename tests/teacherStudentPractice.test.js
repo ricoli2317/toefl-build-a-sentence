@@ -1033,7 +1033,7 @@ test("checkbox short labels match the product copy", () => {  assert.deepEqual(T
 test("student detail page never calls /api/teacher/stats or the global stats hook", () => {
   const dashboard = read("components/TeacherDashboard.tsx");
   const summaryRegion = dashboard.match(
-    /export function TeacherStudentSummary[\s\S]*?export function TeacherSetsList/
+    /export function TeacherStudentSummary[\s\S]*?export function TeacherStudentSetDetails/
   )?.[0] ?? "";
   assert.match(summaryRegion, /TeacherStudentPracticeWorkspace/);
   assert.doesNotMatch(summaryRegion, /useTeacherStats/);
@@ -1052,7 +1052,7 @@ test("student detail page never calls /api/teacher/stats or the global stats hoo
   );
 
   const answerRegion = dashboard.match(
-    /export function TeacherStudentQuestionDetail[\s\S]*?export function TeacherSetsList/
+    /export function TeacherStudentQuestionDetail[\s\S]*?export function TeacherStudentAttemptResult/
   )?.[0] ?? "";
   assert.doesNotMatch(answerRegion, /useTeacherStats/);
   assert.match(answerRegion, /loadTeacherStudentAnswerDetail\(studentId, attemptAnswerId\)/);

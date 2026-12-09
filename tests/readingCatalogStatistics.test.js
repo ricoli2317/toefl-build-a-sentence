@@ -8,10 +8,6 @@ const {
   readingCatalogDisplayNumber,
   readingCatalogTitleParts
 } = require("../lib/reading/catalog.ts");
-const {
-  buildTeacherReadingStats
-} = require("../lib/reading/teacherStats.ts");
-
 const root = path.join(__dirname, "..");
 const catalogRoute = fs.readFileSync(path.join(root, "app/api/reading/catalog/route.ts"), "utf8");
 const catalogUi = fs.readFileSync(path.join(root, "components/reading/ReadingCatalog.tsx"), "utf8");
@@ -22,8 +18,6 @@ const studentDashboard = fs.readFileSync(path.join(root, "components/student/Stu
 const ctwIcon = fs.readFileSync(path.join(root, "components/icons/CompleteTheWordsIcon.tsx"), "utf8");
 const practiceIcons = fs.readFileSync(path.join(root, "components/icons/StudentPracticeIcons.ts"), "utf8");
 const studentDataCache = fs.readFileSync(path.join(root, "components/StudentDataCache.tsx"), "utf8");
-const teacherRoute = fs.readFileSync(path.join(root, "app/api/teacher/reading/statistics/route.ts"), "utf8");
-const teacherUi = fs.readFileSync(path.join(root, "components/reading/TeacherReadingStatistics.tsx"), "utf8");
 
 function item(module, id, date, label, order, title = null, occurrenceDates = [date]) {
   return {
@@ -247,89 +241,9 @@ test("Submit and draft/retake invalidate only the exact Reading catalog plus Rea
   assert.doesNotMatch(retakeUi, /STUDENT_(SETS|WRITING|LOGICAL|QUESTIONS|WRONG)_/);
 });
 
-const statsInput = {
-  profiles: [
-    { id: "student-a", email: "a@example.com", full_name: "Alpha" },
-    { id: "student-b", email: "b@example.com", full_name: "Beta" }
-  ],
-  items: [catalogItems[1], catalogItems[2], catalogItems[3]],
-  attempts: [
-    attempt({ attempt_id: "a-ctw", student_id: "student-a", logical_item_id: "ctw-a", task_type: "ctw", correct_points: 1, total_points: 2, elapsed_seconds: 120 }),
-    attempt({ attempt_id: "a-rdl", student_id: "student-a", logical_item_id: "rdl-a", task_type: "rdl", correct_points: 1, total_points: 1, elapsed_seconds: 60 }),
-    attempt({ attempt_id: "b-rap", student_id: "student-b", logical_item_id: "rap-a", task_type: "rap", correct_points: 2, total_points: 3, elapsed_seconds: 180 }),
-    attempt({ attempt_id: "draft", student_id: "student-b", logical_item_id: "ctw-a", status: "draft", submitted_at: null })
-  ],
-  answers: [
-    { attempt_id: "a-ctw", logical_item_id: "ctw-a", question_id: "q-ctw", slot_id: "slot-1", answer_kind: "ctw_slot", is_correct: true },
-    { attempt_id: "a-ctw", logical_item_id: "ctw-a", question_id: "q-ctw", slot_id: "slot-2", answer_kind: "ctw_slot", is_correct: false },
-    { attempt_id: "a-rdl", logical_item_id: "rdl-a", question_id: "q-rdl", slot_id: null, answer_kind: "option", is_correct: true },
-    { attempt_id: "b-rap", logical_item_id: "rap-a", question_id: "q-rap-mc", slot_id: null, answer_kind: "option", is_correct: true },
-    { attempt_id: "b-rap", logical_item_id: "rap-a", question_id: "q-rap-insert", slot_id: null, answer_kind: "insertion_anchor", is_correct: false },
-    { attempt_id: "b-rap", logical_item_id: "rap-a", question_id: "q-rap-select", slot_id: null, answer_kind: "sentence_selection", is_correct: true }
-  ],
-  questions: [
-    { question_id: "q-ctw", logical_item_id: "ctw-a", question_order: 1, module: "ctw", question_type: "ctw" },
-    { question_id: "q-rdl", logical_item_id: "rdl-a", question_order: 1, module: "rdl", question_type: "rdl" },
-    { question_id: "q-rap-mc", logical_item_id: "rap-a", question_order: 1, module: "rap", question_type: "rap_multiple_choice" },
-    { question_id: "q-rap-insert", logical_item_id: "rap-a", question_order: 2, module: "rap", question_type: "rap_sentence_insertion" },
-    { question_id: "q-rap-select", logical_item_id: "rap-a", question_order: 3, module: "rap", question_type: "rap_sentence_selection" }
-  ],
-  slots: [
-    { question_id: "q-ctw", slot_id: "slot-1", slot_order: 1 },
-    { question_id: "q-ctw", slot_id: "slot-2", slot_order: 2 }
-  ]
-};
-
-test("Teacher Reading statistics count submitted attempts only", () => {
-  const stats = buildTeacherReadingStats(statsInput);
-  assert.equal(stats.overview.completedAttempts, 3);
-  assert.equal(stats.students.find((row) => row.studentId === "student-b").completedAttempts, 1);
-});
-
-test("student summary includes accuracy, time, and CTW/RDL/RAP performance", () => {
-  const stats = buildTeacherReadingStats(statsInput);
-  const alpha = stats.students.find((row) => row.studentId === "student-a");
-  assert.equal(alpha.completedAttempts, 2);
-  assert.equal(alpha.accuracy, 2 / 3);
-  assert.equal(alpha.totalPracticeSeconds, 180);
-  assert.equal(alpha.byTask.ctw.completedAttempts, 1);
-  assert.equal(alpha.byTask.rdl.accuracy, 1);
-  assert.equal(alpha.byTask.rap.completedAttempts, 0);
-});
-
-test("logical item summary has attempt count, student count, average accuracy, and time", () => {
-  const stats = buildTeacherReadingStats(statsInput);
-  const rap = stats.items.find((row) => row.itemId === "rap-a");
-  assert.deepEqual({ attempts: rap.attemptCount, students: rap.studentCount, accuracy: rap.averageAccuracy, time: rap.averageTimeSeconds }, { attempts: 1, students: 1, accuracy: 2 / 3, time: 180 });
-});
-
-test("question-level statistics preserve CTW slot IDs and RDL question IDs", () => {
-  const stats = buildTeacherReadingStats(statsInput);
-  assert.ok(stats.questions.some((row) => row.pointId === "q-ctw:slot-1" && row.displayName === "第 1 题" && row.accuracy === 1));
-  assert.ok(stats.questions.some((row) => row.pointId === "q-rdl" && row.taskType === "rdl" && row.accuracy === 1));
-});
-
-test("RAP multiple choice, insertion, and sentence selection remain separate stable groups", () => {
-  const stats = buildTeacherReadingStats(statsInput);
-  const rap = stats.questions.filter((row) => row.taskType === "rap");
-  assert.deepEqual(rap.map((row) => row.pointId), ["q-rap-mc", "q-rap-insert", "q-rap-select"]);
-  assert.deepEqual(new Set(rap.map((row) => row.typeName)), new Set(["Multiple Choice", "Sentence Insertion", "Sentence Selection"]));
-});
-
-test("Admin Reading statistics enforce visible-student scope and never select answer keys", () => {
-  assert.match(teacherRoute, /requireAdmin\(token\)/);
-  assert.doesNotMatch(teacherRoute, /requireTeacherOnly/);
-  assert.match(teacherRoute, /listVisibleStudentIds/);
-  assert.match(teacherRoute, /studentIds/);
-  assert.doesNotMatch(teacherRoute, /correct_option_id|correct_anchor_id|correct_sentence_id|missing_text|student_answer/);
-});
-
-test("Reading Catalog and Teacher Statistics reuse established shared UI", () => {
+test("Reading Catalog reuses the established shared UI", () => {
   assert.match(catalogUi, /PracticeSetCatalogList/);
   assert.match(catalogUi, /PracticeSetAction/);
-  assert.match(teacherUi, /TeacherMetricCard/);
-  assert.match(teacherUi, /TeacherCard/);
-  assert.match(teacherUi, /TeacherAccuracyBar/);
   assert.doesNotMatch(studentShell + studentDashboard, /即将上线/);
 });
 

@@ -7,7 +7,6 @@ import {
   TEACHER_CLASSES_CACHE_KEY,
   TEACHER_CLASS_DETAIL_CACHE_PREFIX,
   TEACHER_CLASS_STUDENTS_CACHE_KEY,
-  TEACHER_STATS_CACHE_KEY,
   TEACHER_WRITING_ASSIGNMENT_STUDENTS_CACHE_KEY,
   useTeacherCachedData,
   useTeacherDataCache
@@ -92,7 +91,6 @@ export function TeacherCreateClass() {
       cache.invalidate(TEACHER_CLASS_DETAIL_CACHE_PREFIX);
       cache.invalidate(TEACHER_CLASS_STUDENTS_CACHE_KEY);
       if (createdNewStudents) {
-        cache.invalidate(TEACHER_STATS_CACHE_KEY);
         cache.invalidate(TEACHER_WRITING_ASSIGNMENT_STUDENTS_CACHE_KEY);
         publishCacheInvalidation({ type: "TEACHER_BINDING_UPDATED" });
       }

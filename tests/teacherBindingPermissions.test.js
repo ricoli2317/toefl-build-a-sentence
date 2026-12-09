@@ -168,11 +168,11 @@ test("bindings-driven caches invalidate the teacher domain keys", async () => {
   ]);
   assert.match(matrixSource, /TEACHER_BINDING_UPDATED/);
   assert.match(matrixSource, /teacherReadingStatistics/);
-  assert.match(matrixSource, /"teacherStats"/);
+  assert.doesNotMatch(matrixSource, /"teacherStats"/);
   assert.match(matrixSource, /"teacherWritingReviews"/);
   assert.match(matrixSource, /"teacherWritingReviewWorkspace"/);
   assert.match(matrixSource, /"teacherAssignments"/);
   assert.match(componentSource, /case "teacherReadingStatistics"/);
-  assert.match(componentSource, /TEACHER_READING_STATS_CACHE_KEY/);
+  assert.doesNotMatch(componentSource, /TEACHER_READING_STATS_CACHE_KEY/);
   assert.match(adminSource, /publishCacheInvalidation\(\{ type: "TEACHER_BINDING_UPDATED" \}\)/);
 });

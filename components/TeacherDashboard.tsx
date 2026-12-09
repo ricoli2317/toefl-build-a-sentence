@@ -3,31 +3,20 @@
 import Link from "next/link";
 import {
   BarChart3,
-  BookOpenCheck,
   CircleX,
   CloudUpload,
   FileText,
   Network,
   Target,
-  TrendingUp,
   Users
 } from "lucide-react";
-import {
-  buildSentenceDisplay,
-  formatTextItems,
-  isBlankToken,
-  splitSentenceTemplate,
-  splitTextItems
-} from "@/lib/questionText";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 import { useCurrentAccount } from "@/components/RoleGate";
 import {
-  TEACHER_STATS_CACHE_KEY,
   TEACHER_STUDENT_BAS_ANSWER_CACHE_PREFIX,
   TEACHER_STUDENT_BAS_SET_CACHE_PREFIX,
   useTeacherCachedData
 } from "@/components/TeacherDataCache";
-import type { StudentBindingDomain } from "@/lib/studentBindings";
 import { TeacherWorkHome } from "@/components/teacher/TeacherHomeDashboard";
 import { AttemptHistoryList } from "@/components/AttemptHistoryList";
 import { PracticeResultView, type ResultPayload } from "@/components/PracticeResult";
@@ -44,7 +33,6 @@ import {
   type TeacherStudentReturnToContext
 } from "@/lib/teacherNavigation";
 import {
-  TeacherAccuracyBar,
   TeacherCard,
   TeacherDataError,
   TeacherEmptyState,
@@ -52,146 +40,9 @@ import {
   TeacherLoadingRegion,
   TeacherMetricCard,
   TeacherSectionTitle,
-  TeacherSkeleton,
-  TeacherTextLink
+  TeacherSkeleton
 } from "@/components/teacher/TeacherUI";
 
-type TeacherStatsPayload = {
-  teacherDomains: StudentBindingDomain[];
-  overview: {
-    studentCount: number;
-    totalAttemptCount: number;
-    answeredQuestionCount: number;
-    averageAccuracy: number;
-  };
-  missingAnswerAttemptIds: string[];
-  students: StudentSummary[];
-  sets: LogicalSetSummary[];
-  logicalQuestionStats: LogicalItemQuestionStats[];
-  rawSets: RawSetSummary[];
-  attempts: AttemptSummary[];
-  answers: AnswerSummary[];
-  questions: QuestionSummary[];
-};
-
-type StudentSummary = {
-  studentId: string;
-  studentEmail: string;
-  studentName: string;
-  studentDisplayName: string;
-  domains: StudentBindingDomain[];
-  completedSetCount: number;
-  totalAttemptCount: number;
-  answeredQuestionCount: number;
-  correctCount: number;
-  averageAccuracy: number;
-};
-
-type LogicalSetSummary = {
-  itemId: string;
-  displayNumber: string;
-  setTitle: string;
-  firstSeenDate: string;
-  occurrenceDates: string[];
-  sourceSetIds: string[];
-  questionCount: number;
-  totalAttemptCount: number;
-  completedStudentCount: number;
-  averageAccuracy: number;
-  isActive: boolean;
-};
-
-type RawSetSummary = {
-  setId: string;
-  setTitle: string;
-  questionCount: number;
-  totalAttemptCount: number;
-  completedStudentCount: number;
-  averageAccuracy: number;
-};
-
-type LogicalRepresentativeQuestion = {
-  sourceId: string;
-  sourceSetId: string;
-  sourceQuestionId: string;
-  sourceQuestionOrder: number;
-  setTitle: string;
-  prompt: string;
-  sentenceTemplate: string;
-  optionsText: string;
-  correctOrderText: string;
-  finalSentence: string;
-};
-
-type LogicalQuestionSummary = {
-  logicalQuestionId: string;
-  itemId: string;
-  logicalQuestionOrder: number;
-  representativeQuestion: LogicalRepresentativeQuestion | null;
-  attemptAnswerIds: string[];
-  answerCount: number;
-  correctCount: number;
-  incorrectCount: number;
-  accuracy: number;
-};
-
-type LogicalItemQuestionStats = {
-  itemId: string;
-  displayNumber: string;
-  isActive: boolean;
-  questions: LogicalQuestionSummary[];
-};
-
-type PracticeType = "official" | "wrongbook-today" | "wrongbook-history";
-
-type AttemptSummary = {
-  attemptId: string;
-  studentId: string;
-  setId: string;
-  setTitle: string;
-  practiceType: PracticeType;
-  correctCount: number;
-  totalQuestions: number;
-  accuracy: number;
-  timeSpentSeconds: number;
-  submittedAt: string | null;
-};
-
-type AnswerSummary = {
-  attemptAnswerId: string;
-  attemptId: string;
-  studentId: string;
-  setId: string;
-  setTitle: string;
-  practiceType: PracticeType | "unknown";
-  questionId: string;
-  questionOrder: number;
-  prompt: string;
-  sentenceTemplate: string;
-  optionsText: string;
-  finalSentence: string;
-  submittedOrderText: string;
-  displaySubmittedOrderText: string;
-  correctOrderText: string;
-  isCorrect: boolean;
-  questionTimeSeconds: number | null;
-};
-
-type QuestionSummary = {
-  questionId: string;
-  setId: string;
-  setTitle: string;
-  questionOrder: number;
-  prompt: string;
-  sentenceTemplate: string;
-  correctOrderText: string;
-  finalSentence: string;
-  answerCount: number;
-  correctCount: number;
-  accuracy: number;
-};
-
-const LOW_ACCURACY_THRESHOLD = 0.5;
 
 export function TeacherHome({ initialTab = "students" }: { initialTab?: "students" | "classes" } = {}) {
   const { role } = useCurrentAccount();
@@ -507,289 +358,6 @@ function TeacherStudentQuestionDetailContent({
   );
 }
 
-export function TeacherSetsList() {
-  const { error, loading, stats } = useTeacherStats();
-
-  return (
-    <TeacherCard className="overflow-hidden p-0">
-      {loading ? <TeacherLoadingRegion label="正在加载套题统计" /> : null}
-      <div className="px-6 pt-6">
-        <TeacherSectionTitle>套题列表</TeacherSectionTitle>
-      </div>
-      <div className="overflow-x-auto px-6 pb-6 pt-4">
-        <table className="w-full min-w-[820px] border-separate border-spacing-0 overflow-hidden rounded-xl border border-student-border text-left text-sm">
-          <thead className="bg-student-primary-soft/55">
-            <tr className="text-student-text">
-              <th className="px-4 py-4 font-semibold">套题</th>
-              <th className="px-4 py-4 font-semibold">首次出现日期</th>
-              <th className="px-4 py-4 font-semibold">题目数</th>
-              <th className="px-4 py-4 font-semibold">总练习次数</th>
-              <th className="px-4 py-4 font-semibold">平均正确率</th>
-            </tr>
-          </thead>
-          {loading ? <SetTableSkeleton /> : stats && stats.sets.length > 0 ? (
-            <tbody>
-              {stats.sets.map((set) => (
-                <tr className="border-t border-student-border transition hover:bg-student-primary-soft/45" key={set.itemId}>
-                  <td className="border-t border-student-border px-4 py-4">
-                    <TeacherTextLink href={`/teacher/sets/${encodeURIComponent(set.itemId)}`}>{set.setTitle}</TeacherTextLink>
-                    <p className="mt-1 text-xs text-student-muted">
-                      首次出现 {formatLogicalDate(set.firstSeenDate)}
-                      {set.occurrenceDates.length > 1 ? ` · ${set.occurrenceDates.length} 个日期` : ""}
-                    </p>
-                  </td>
-                  <td className="border-t border-student-border px-4 py-4 text-student-muted">{formatLogicalDate(set.firstSeenDate)}</td>
-                  <td className="border-t border-student-border px-4 py-4 tabular-nums">{set.questionCount}</td>
-                  <td className="border-t border-student-border px-4 py-4 tabular-nums">{set.totalAttemptCount}</td>
-                  <td className="border-t border-student-border px-4 py-4"><TeacherAccuracyBar value={set.averageAccuracy} /></td>
-                </tr>
-              ))}
-            </tbody>
-          ) : null}
-        </table>
-        {error ? <div className="mt-4"><TeacherDataError text={toTeacherErrorMessage(error)} /></div> : null}
-        {!loading && !error && (!stats || stats.sets.length === 0) ? <div className="mt-4"><TeacherEmptyState text="暂无套题。" /></div> : null}
-      </div>
-    </TeacherCard>
-  );
-}
-
-export function TeacherSetSummary({ setId }: { setId: string }) {
-  const { error, loading, stats } = useTeacherStats();
-  const logicalSet = stats?.sets.find((item) => item.itemId === setId);
-  const logicalQuestions = stats?.logicalQuestionStats.find((item) => item.itemId === setId);
-  const rawSet = logicalSet ? undefined : stats?.rawSets.find((item) => item.setId === setId);
-  const set = logicalSet ?? rawSet;
-  const questions = (stats?.questions ?? [])
-    .filter((question) => rawSet && question.setId === rawSet.setId)
-    .sort((a, b) => a.questionOrder - b.questionOrder);
-
-  return (
-    <div className="grid gap-8">
-      {loading ? <TeacherLoadingRegion label="正在加载套题详情" /> : null}
-      {error ? <TeacherDataError text={toTeacherErrorMessage(error)} /> : null}
-      {!loading && !error && !set ? <EmptyState text="未找到套题。" /> : (
-        <>
-          {loading ? <TeacherSkeleton className="h-5 w-56" /> : (
-            <p className="-mt-3 text-base font-medium text-student-muted">
-              {set?.setTitle}
-            </p>
-          )}
-          <div className="grid gap-5 md:grid-cols-3">
-            <TeacherMetricCard icon={BookOpenCheck} label="总练习次数" value={loading ? <TeacherSkeleton className="h-8 w-14" /> : error ? "—" : String(set?.totalAttemptCount ?? 0)} />
-            <TeacherMetricCard icon={Users} label="完成学生数" value={loading ? <TeacherSkeleton className="h-8 w-14" /> : error ? "—" : String(set?.completedStudentCount ?? 0)} />
-            <TeacherMetricCard icon={TrendingUp} label="平均正确率" value={loading ? <TeacherSkeleton className="h-8 w-16" /> : error ? "—" : (set?.totalAttemptCount ?? 0) === 0 ? "--" : formatPercent(set?.averageAccuracy ?? 0)} />
-          </div>
-          {logicalSet ? (
-            <>
-              <TeacherCard className="p-5 sm:p-7">
-                <TeacherSectionTitle>各题正确率</TeacherSectionTitle>
-                {!logicalQuestions || logicalQuestions.questions.length === 0 ? (
-                  <div className="mt-5"><TeacherDataError text="各题统计暂时不可用。" /></div>
-                ) : (
-                  <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-                    {logicalQuestions.questions.map((question) => (
-                      <Link
-                        className={`flex min-h-[76px] flex-col items-center justify-center rounded-xl border px-3 py-2 text-center transition hover:-translate-y-px hover:shadow-sm ${
-                          question.answerCount === 0
-                            ? "border-student-border bg-white"
-                            : question.accuracy < LOW_ACCURACY_THRESHOLD
-                            ? "border-student-error-border bg-student-error-soft"
-                            : "border-student-primary-border bg-student-primary-soft/65"
-                        }`}
-                        href={`/teacher/sets/${encodeURIComponent(logicalSet.itemId)}/questions/${question.logicalQuestionOrder}`}
-                        key={question.logicalQuestionId}
-                      >
-                        <p className={question.answerCount === 0 ? "text-sm font-semibold text-student-muted" : question.accuracy < LOW_ACCURACY_THRESHOLD ? "text-sm font-semibold text-student-error" : "text-sm font-semibold text-student-primary"}>
-                          Q{question.logicalQuestionOrder}
-                        </p>
-                        <p className={question.answerCount === 0 ? "mt-1 text-xl font-bold leading-none text-student-muted" : question.accuracy < LOW_ACCURACY_THRESHOLD ? "mt-1 text-xl font-bold leading-none text-student-error" : "mt-1 text-xl font-bold leading-none text-student-text"}>
-                          {question.answerCount === 0 ? "--" : formatPercent(question.accuracy)}
-                        </p>
-                        {!question.representativeQuestion ? <p className="mt-2 text-xs text-student-error">代表题目缺失</p> : null}
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </TeacherCard>
-            </>
-          ) : (
-            <TeacherCard className="p-5 sm:p-7">
-              <TeacherSectionTitle>单题正确率</TeacherSectionTitle>
-              {loading ? <QuestionAccuracySkeleton /> : error ? <div className="mt-5"><TeacherDataError text={toTeacherErrorMessage(error)} /></div> : questions.length === 0 ? (
-                <div className="mt-5"><TeacherEmptyState text="该套题暂无题目。" /></div>
-              ) : (
-                <div className="mt-6 grid gap-5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-                  {questions.map((question) => (
-                      <Link
-                        className={`flex min-h-[140px] flex-col items-center justify-center rounded-2xl border p-5 text-center transition hover:-translate-y-px hover:shadow-md ${
-                          question.accuracy < LOW_ACCURACY_THRESHOLD
-                            ? "border-student-error-border bg-student-error-soft"
-                            : "border-student-primary-border bg-student-primary-soft/65"
-                        }`}
-                        href={`/teacher/sets/${encodeURIComponent(setId)}/questions/${encodeURIComponent(question.questionId)}`}
-                        key={question.questionId}
-                      >
-                        <p className={question.accuracy < LOW_ACCURACY_THRESHOLD ? "text-base font-semibold text-student-error" : "text-base font-semibold text-student-primary"}>第 {question.questionOrder} 题</p>
-                        <p className={question.accuracy < LOW_ACCURACY_THRESHOLD ? "mt-3 text-[2.35rem] font-bold leading-none text-student-error" : "mt-3 text-[2.35rem] font-bold leading-none text-student-text"}>
-                          {formatPercent(question.accuracy)}
-                        </p>
-                      </Link>
-                  ))}
-                </div>
-              )}
-            </TeacherCard>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-export function TeacherSetQuestionDetail({
-  questionId,
-  setId
-}: {
-  questionId: string;
-  setId: string;
-}) {
-  const { error, loading, stats } = useTeacherStats();
-  const logicalSet = stats?.sets.find((item) => item.itemId === setId);
-  const logicalQuestion = logicalSet
-    ? stats?.logicalQuestionStats
-        .find((item) => item.itemId === logicalSet.itemId)
-        ?.questions.find((item) => item.logicalQuestionOrder === Number(questionId))
-    : undefined;
-  const representative = logicalQuestion?.representativeQuestion;
-  const rawQuestion = logicalSet ? undefined : stats?.questions.find(
-    (item) => item.setId === setId && item.questionId === questionId
-  );
-  const question = representative && logicalQuestion && logicalSet
-    ? {
-        questionId: representative.sourceQuestionId,
-        setId: logicalSet.itemId,
-        setTitle: logicalSet.setTitle,
-        questionOrder: logicalQuestion.logicalQuestionOrder,
-        prompt: representative.prompt,
-        sentenceTemplate: representative.sentenceTemplate,
-        correctOrderText: representative.correctOrderText,
-        finalSentence: representative.finalSentence,
-        answerCount: logicalQuestion.answerCount,
-        correctCount: logicalQuestion.correctCount,
-        accuracy: logicalQuestion.accuracy
-      }
-    : rawQuestion;
-  const logicalAnswerIds = new Set(logicalQuestion?.attemptAnswerIds ?? []);
-  const answers = (stats?.answers ?? []).filter(
-    (answer) => logicalQuestion
-      ? logicalAnswerIds.has(answer.attemptAnswerId)
-      : answer.practiceType === "official" && answer.questionId === questionId
-  );
-  const wrongAnswers = answers.filter((answer) => !answer.isCorrect);
-  const frequentWrong = Array.from(
-    groupBy(
-      wrongAnswers,
-      (answer) => formatTextItems(answer.displaySubmittedOrderText || answer.submittedOrderText) || "__empty__"
-    ).entries()
-  )
-    .map(([displayText, grouped]) => ({
-      submittedOrderText: displayText === "__empty__"
-        ? ""
-        : grouped[0]?.displaySubmittedOrderText || grouped[0]?.submittedOrderText || "",
-      count: grouped.length
-    }))
-    .sort((a, b) => b.count - a.count);
-  const optionChunks = splitTextItems(representative?.optionsText ?? answers[0]?.optionsText ?? "").map((text, index) => ({
-    id: `${questionId}-${index}`,
-    text
-  }));
-  const blankCount = question
-    ? splitSentenceTemplate(question.sentenceTemplate).filter(isBlankToken).length
-    : 0;
-
-  return (
-    <div className="grid gap-5">
-      {loading ? <TeacherLoadingRegion label="正在加载单题统计" /> : null}
-      <TeacherBreadcrumbs crumbs={[
-        { label: "首页", href: "/teacher/dashboard" },
-        { label: "套题统计", href: "/teacher/sets" },
-        { label: logicalSet?.setTitle ?? question?.setTitle ?? setId, href: `/teacher/sets/${encodeURIComponent(setId)}` },
-        { label: logicalQuestion ? `Q${logicalQuestion.logicalQuestionOrder}` : question ? `第 ${question.questionOrder} 题` : "单题详情" }
-      ]} />
-      {loading ? (
-        <QuestionStatisticsSkeleton />
-      ) : error ? (
-        <QuestionStatisticsError text={toTeacherErrorMessage(error)} />
-      ) : logicalQuestion && !representative ? (
-        <QuestionStatisticsError text={`Q${logicalQuestion.logicalQuestionOrder} 的代表题目暂时不可用。`} />
-      ) : !question ? (
-        <EmptyState text="未找到题目。" />
-      ) : (
-        <>
-            <QuestionDisplay
-              answers={Array.from({ length: blankCount }, () => null)}
-              locale="zh-CN"
-              options={optionChunks}
-              prompt={question.prompt}
-              questionNumber={question.questionOrder}
-              readOnly
-              template={question.sentenceTemplate}
-            />
-          <TeacherCard className="border-student-primary-border bg-student-primary-soft/55 p-5">
-              <p className="text-sm font-semibold text-student-primary">正确答案</p>
-              <p className="mt-2 text-lg font-semibold leading-7 text-student-text">
-                {buildSentenceDisplay(
-                question.sentenceTemplate,
-                question.correctOrderText || answers[0]?.correctOrderText || "",
-                question.finalSentence
-                )}
-              </p>
-          </TeacherCard>
-          <div className="grid gap-5 sm:grid-cols-3">
-            <TeacherMetricCard icon={Target} label="平均正确率" value={question.answerCount === 0 ? "--" : formatPercent(question.accuracy)} />
-            <TeacherMetricCard icon={FileText} label="总作答次数" value={String(question.answerCount)} />
-            <TeacherMetricCard icon={CircleX} label="错误次数" tone="warning" value={String(wrongAnswers.length)} />
-          </div>
-          <TeacherCard className="overflow-hidden p-0">
-              <div className="px-6 pt-6"><TeacherSectionTitle>常见错误答案</TeacherSectionTitle></div>
-              {frequentWrong.length === 0 ? (
-                <div className="p-6"><TeacherEmptyState text="暂时没有错误答案。" /></div>
-              ) : (
-                <div className="overflow-x-auto px-6 pb-6 pt-4">
-                  <table className="w-full min-w-[560px] overflow-hidden rounded-xl border border-student-border text-left text-sm">
-                    <thead className="bg-student-primary-soft/55"><tr><th className="px-4 py-3 font-semibold">学生答案</th><th className="w-28 px-4 py-3 text-right font-semibold">次数</th></tr></thead>
-                    <tbody>
-                      {frequentWrong.map((item) => (
-                        <tr className="border-t border-student-error-border bg-student-error-soft/45" key={item.submittedOrderText || "empty"}>
-                          <td className="px-4 py-3 leading-6 text-student-text">
-                            {buildSentenceDisplay(
-                              question.sentenceTemplate,
-                              item.submittedOrderText
-                            ) || "未作答"}
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold tabular-nums text-student-error">{item.count}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-          </TeacherCard>
-        </>
-      )}
-    </div>
-  );
-}
-
-function useTeacherStats() {
-  const { data: stats, error, loading } = useTeacherCachedData<TeacherStatsPayload>(
-    TEACHER_STATS_CACHE_KEY,
-    loadTeacherStats
-  );
-
-  return { error, loading, stats };
-}
-
 async function loadTeacherStudentSetDetails(studentId: string, groupId: string) {
   return fetchTeacherStudentJson<TeacherStudentSetDetailsPayload>(
     `/api/teacher/students/${encodeURIComponent(studentId)}/bas/sets/${encodeURIComponent(groupId)}`,
@@ -804,11 +372,6 @@ async function loadTeacherStudentAnswerDetail(studentId: string, attemptAnswerId
   );
 }
 
-/**
- * The record's first hop: the attempt-level result view, exactly what the
- * student sees after finishing (summary + question chips). Question chips open
- * the read-only question page of that attempt.
- */
 export function TeacherStudentAttemptResult({
   attemptId,
   returnTo,
@@ -876,43 +439,6 @@ async function fetchTeacherStudentJson<T>(path: string, fallbackMessage: string)
   return payload as T;
 }
 
-async function loadTeacherStats(): Promise<TeacherStatsPayload> {
-  const supabase = createBrowserSupabase();
-  const {
-    data: { session }
-  } = await supabase.auth.getSession();
-
-  const response = await fetch("/api/teacher/stats", {
-    cache: "no-store",
-    headers: {
-      Authorization: `Bearer ${session?.access_token ?? ""}`
-    }
-  });
-  const responseText = await response.text();
-  let payload: TeacherStatsPayload | { error?: string };
-
-  try {
-    payload = responseText
-      ? JSON.parse(responseText)
-      : { error: "统计数据服务返回了空响应。" };
-  } catch {
-    payload = { error: "统计数据服务返回的数据格式无效。" };
-  }
-
-  if (!response.ok || "error" in payload) {
-    throw new Error(getErrorMessage(payload, "无法加载统计数据。"));
-  }
-
-  return payload as TeacherStatsPayload;
-}
-
-function EmptyState({ text }: { text: string }) {
-  return <TeacherEmptyState text={text} />;
-}
-
-function getErrorMessage(value: TeacherStatsPayload | { error?: string }, fallback: string) {
-  return "error" in value && value.error ? value.error : fallback;
-}
 
 function formatPercent(value: number) {
   return `${Math.round(value * 100)}%`;

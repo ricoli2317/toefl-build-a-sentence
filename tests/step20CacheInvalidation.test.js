@@ -37,7 +37,6 @@ test("duplicate occurrence and display correction invalidate historical naming c
     "studentAttemptResult",
     "studentWritingHistory",
     "studentPublishedReviews",
-    "teacherStats",
     "teacherWritingReviews",
     "teacherWritingReviewWorkspace"
   ]) assert.match(eventBlock, new RegExp(domain));
@@ -49,9 +48,10 @@ test("BAS submit invalidates logical card state while preserving the authoritati
   assert.match(studentCache, /case "studentPracticeState":[\s\S]*recordOfficialAttempt[\s\S]*updateLogicalCatalogCompletion/);
 });
 
-test("BAS submit invalidates teacher statistics", () => {
-  assert.match(matrix, /BAS_ATTEMPT_SUBMITTED:[\s\S]*teacherStats/);
-  assert.match(teacherCache, /case "teacherStats":[\s\S]*TEACHER_STATS_CACHE_KEY/);
+test("BAS submit invalidates the dashboard but not the retired global stats cache", () => {
+  assert.match(matrix, /BAS_ATTEMPT_SUBMITTED:[\s\S]*teacherDashboard/);
+  assert.doesNotMatch(matrix, /teacherStats/);
+  assert.doesNotMatch(teacherCache, /TEACHER_STATS_CACHE_KEY/);
 });
 
 test("BAS submit invalidates practice history", () => {
@@ -175,7 +175,7 @@ test("pending-review imports cannot bypass the public catalog active-item filter
 test("custom assignment mutation only targets assignment domains", () => {
   assert.match(assignmentForm, /assignmentQuestionSource: source/);
   assert.match(matrix, /ASSIGNMENT_UPDATED:[\s\S]*studentAssignments[\s\S]*teacherAssignments/);
-  const assignmentBlock = matrix.match(/ASSIGNMENT_UPDATED:[\s\S]*?\],\n  TEACHER_STATS_UPDATED/)?.[0] ?? "";
+  const assignmentBlock = matrix.match(/ASSIGNMENT_UPDATED:[\s\S]*?\],\n  TEACHER_BINDING_UPDATED/)?.[0] ?? "";
   assert.doesNotMatch(assignmentBlock, /studentPracticeCatalog|studentWritingCatalog|teacherQuestionBank/);
 });
 
@@ -200,8 +200,7 @@ test("logical catalog is inside StudentDataCache and receives no-store responses
 test("dynamic BAS result, submission, and teacher stats APIs disable route and fetch caching", () => {
   for (const file of [
     "app/api/attempts/[attemptId]/route.ts",
-    "app/api/submissions/route.ts",
-    "app/api/teacher/stats/route.ts"
+    "app/api/submissions/route.ts"
   ]) {
     const source = read(file);
     assert.match(source, /export const dynamic = "force-dynamic"/);
@@ -223,7 +222,7 @@ test("auth initialization cannot overwrite a newer session event and teacher cac
   assert.match(teacherCache, /authEventSeen[\s\S]*activeUserId\.current !== userId[\s\S]*clear\(\)/);
 });
 
-test("teacher stats uses an explicit schema version instead of another ad-hoc key bump", () => {
-  assert.match(teacherCache, /TEACHER_STATS_CACHE_SCHEMA_VERSION = \d+/);
-  assert.match(teacherCache, /teacher:stats:logical-schema-/);
+test("retired global teacher stats cache key is not reintroduced", () => {
+  assert.doesNotMatch(teacherCache, /TEACHER_STATS_CACHE_KEY/);
+  assert.doesNotMatch(teacherCache, /teacher:stats:logical-schema-/);
 });

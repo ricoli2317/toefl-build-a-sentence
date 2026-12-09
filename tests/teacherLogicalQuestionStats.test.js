@@ -317,17 +317,3 @@ test("missing canonical Q mapping is explicit and never falls back to raw questi
     true
   );
 });
-
-test("API and UI use one batched map and logical identity while preserving raw routes", () => {
-  const route = fs.readFileSync(path.join(projectRoot, "app/api/teacher/stats/route.ts"), "utf8");
-  const dashboard = fs.readFileSync(path.join(projectRoot, "components/TeacherDashboard.tsx"), "utf8");
-
-  assert.match(route, /Promise\.all\([\s\S]*practice_item_question_map/);
-  assert.match(route, /buildTeacherLogicalQuestionStats\(\{[\s\S]*attempts:\s*attemptRows,[\s\S]*answers:\s*answerRows/);
-  assert.doesNotMatch(route, /for\s*\([^)]*logicalQuestion[^)]*\)[\s\S]{0,300}\.from\(/i);
-  assert.match(dashboard, /key=\{question\.logicalQuestionId\}/);
-  assert.match(dashboard, /logicalSet\.itemId\)\}\/questions\/\$\{question\.logicalQuestionOrder\}/);
-  assert.match(dashboard, /logicalAnswerIds\.has\(answer\.attemptAnswerId\)/);
-  assert.match(dashboard, /logicalQuestion[\s\S]*item\.submittedOrderText/);
-  assert.match(dashboard, /rawSet[\s\S]*question\.setId === rawSet\.setId/);
-});

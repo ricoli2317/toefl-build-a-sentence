@@ -16,11 +16,7 @@ import {
 } from "@/lib/cacheInvalidation";
 import { createBrowserSupabase } from "@/lib/supabase/client";
 
-export const TEACHER_STATS_CACHE_SCHEMA_VERSION = 3;
-export const TEACHER_STATS_CACHE_KEY =
-  `teacher:stats:logical-schema-${TEACHER_STATS_CACHE_SCHEMA_VERSION}`;
 export const TEACHER_QUESTION_BANK_CACHE_PREFIX = "teacher:question-bank";
-export const TEACHER_READING_STATS_CACHE_KEY = "teacher:reading-statistics:v1";
 export const TEACHER_DASHBOARD_CACHE_KEY = "teacher:dashboard:v2";
 export const TEACHER_INACTIVE_STUDENTS_CACHE_KEY = "teacher:inactive-students:v1";
 export const TEACHER_STUDENT_OVERVIEW_CACHE_KEY = "teacher:student-overview:v1";
@@ -241,7 +237,7 @@ export function TeacherDataCacheProvider({ children }: { children: ReactNode }) 
     () =>
       subscribeToCacheInvalidation((event) => {
         const correction = event.attemptKind === "correction" || event.type === "WRITING_CORRECTION_UPDATED";
-        if (!correction && cacheDomainsForEvent(event).some(d => ["teacherStats", "teacherReadingStatistics", "teacherWritingReviews"].includes(d))) {
+        if (!correction && cacheDomainsForEvent(event).some(d => ["teacherReadingStatistics", "teacherWritingReviews"].includes(d))) {
           invalidate(event.studentId ? `teacher:practice-dates:${event.studentId}` : "teacher:practice-dates");
         }
         if (event.type === "TEACHER_BINDING_UPDATED") {
@@ -261,11 +257,6 @@ export function TeacherDataCacheProvider({ children }: { children: ReactNode }) 
         }
         for (const domain of cacheDomainsForEvent(event)) {
           switch (domain) {
-            case "teacherStats":
-              invalidate(TEACHER_STATS_CACHE_KEY);
-              invalidate(TEACHER_STUDENT_PRACTICE_CACHE_PREFIX);
-              invalidate(TEACHER_STUDENT_PRACTICE_RANGE_CACHE_PREFIX);
-              break;
             case "teacherDashboard":
               invalidate(TEACHER_DASHBOARD_CACHE_KEY);
               invalidate(TEACHER_INACTIVE_STUDENTS_CACHE_KEY);
@@ -274,7 +265,6 @@ export function TeacherDataCacheProvider({ children }: { children: ReactNode }) 
               invalidate(TEACHER_STUDENT_OVERVIEW_CACHE_KEY);
               break;
             case "teacherReadingStatistics":
-              invalidate(TEACHER_READING_STATS_CACHE_KEY);
               invalidate(TEACHER_STUDENT_READING_CACHE_PREFIX);
               invalidate(TEACHER_STUDENT_PRACTICE_CACHE_PREFIX);
               invalidate(TEACHER_STUDENT_PRACTICE_RANGE_CACHE_PREFIX);

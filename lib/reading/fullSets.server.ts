@@ -42,6 +42,32 @@ export async function loadReadingFullSetPickerCatalog(
   ));
 }
 
+/**
+ * Validate only the requested Full Set ids. This is used by paged history so
+ * it can decide whether a detail link is safe without loading the full
+ * catalogue. Only occurrence dates represented by the ids are read.
+ */
+export async function loadReadingFullSetPickerCatalogByIds(
+  db: SupabaseClient,
+  fullSetIds: string[]
+): Promise<ReadingFullSetCatalogItem[]> {
+  const requested = new Set(fullSetIds.map((id) => id.trim()).filter(Boolean));
+  if (requested.size === 0) return [];
+  const dates = Array.from(new Set(
+    Array.from(requested).map(readingFullSetOccurrenceDate).filter(
+      (value): value is string => Boolean(value)
+    )
+  ));
+  if (dates.length === 0) return [];
+  const occurrenceResult = await loadReadingFullSetOccurrenceRows(db, undefined, dates);
+  if (occurrenceResult.error) {
+    throw new Error(`read Reading Full Set catalog: ${occurrenceResult.error.message}`);
+  }
+  return buildReadingFullSetCatalog(buildReadingFullSets(
+    (occurrenceResult.data ?? []).map(readingFullSetOccurrenceInput)
+  )).filter((item) => requested.has(item.fullSetId));
+}
+
 /** Validated Full Set definitions in the exact canonical order used by the catalog. */
 export async function loadReadingFullSetDefinitions(
   db: SupabaseClient
@@ -74,7 +100,11 @@ export async function loadReadingFullSet(
   );
 }
 
-function loadReadingFullSetOccurrenceRows(db: SupabaseClient, occurrenceDate?: string) {
+function loadReadingFullSetOccurrenceRows(
+  db: SupabaseClient,
+  occurrenceDate?: string,
+  occurrenceDates?: string[]
+) {
   return readAllSupabaseRows<ReadingFullSetOccurrenceRow>(async (from, to) => {
     let query = db.from("reading_source_occurrences")
       .select(FULL_SET_OCCURRENCE_SELECT)
@@ -82,7 +112,11 @@ function loadReadingFullSetOccurrenceRows(db: SupabaseClient, occurrenceDate?: s
       .order("source_label", { ascending: true })
       .order("source_module", { ascending: true })
       .order("source_order", { ascending: true });
-    if (occurrenceDate) query = query.eq("occurrence_date", occurrenceDate);
+    if (occurrenceDate) {
+      query = query.eq("occurrence_date", occurrenceDate);
+    } else if (occurrenceDates && occurrenceDates.length > 0) {
+      query = query.in("occurrence_date", occurrenceDates);
+    }
     const page = await query.order("occurrence_id", { ascending: true }).range(from, to);
     return {
       data: page.data as unknown as ReadingFullSetOccurrenceRow[] | null,

@@ -15,7 +15,6 @@ import { broadcastQuestionBankUpdated } from "@/lib/questionBankCacheEvents";
 import {
   TEACHER_ACCESS_CACHE_KEY,
   TEACHER_QUESTION_BANK_CACHE_PREFIX,
-  TEACHER_STATS_CACHE_KEY,
   useTeacherDataCache
 } from "@/components/TeacherDataCache";
 import {
@@ -369,7 +368,6 @@ export function TeacherImportQuestions() {
           console.error("Import questions completed with failed rows", resultPayload);
         }
         if (!resultPayload.preview) {
-          invalidate(TEACHER_STATS_CACHE_KEY);
           invalidate(TEACHER_QUESTION_BANK_CACHE_PREFIX);
           if (resultPayload.successCount > 0) {
             broadcastQuestionBankUpdated();

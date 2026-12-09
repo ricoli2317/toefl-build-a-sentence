@@ -8,7 +8,6 @@ import { publishCacheInvalidation } from "@/lib/cacheInvalidation";
 import { useCurrentAccount } from "@/components/RoleGate";
 import {
   TEACHER_WRITING_ASSIGNMENT_STUDENTS_CACHE_KEY,
-  TEACHER_STATS_CACHE_KEY,
   useTeacherDataCache
 } from "@/components/TeacherDataCache";
 import { normalizeNewAccountInput, prepareNewAccount, formatAccountForDisplay } from "@/lib/accountIdentifier";
@@ -276,7 +275,6 @@ export function TeacherCreateStudent() {
       setAccountConflict(false);
       setDomains([]);
       setDuplicateCandidates([]);
-      invalidate(TEACHER_STATS_CACHE_KEY);
       invalidate(TEACHER_WRITING_ASSIGNMENT_STUDENTS_CACHE_KEY);
       if (isTeacher) publishCacheInvalidation({ type: "TEACHER_BINDING_UPDATED" });
     } catch (error) {

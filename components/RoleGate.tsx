@@ -91,13 +91,14 @@ export function RoleGate({ area, children }: { area: AppArea; children: React.Re
           return;
         }
         const payload = result.account;
-        if (!roleCanAccess(payload.role, area)) {
+        const allowed = roleCanAccess(payload.role, area);
+        if (!allowed) {
           fail(accountFailure("ACCOUNT_ACCESS_DENIED", stage));
           router.replace(payload.defaultRoute);
           return;
         }
         const nextAccount = {
-          displayName: payload.displayName || payload.userId,
+          displayName: payload.displayName?.trim() || payload.userId,
           role: payload.role,
           userId: payload.userId
         };
@@ -153,9 +154,15 @@ export function AreaSwitch({ current }: { current: AppArea }) {
   const account = useCurrentAccount();
   if (!canSwitchArea(account.role)) return null;
   const target = current === "teacher" ? "/student" : "/teacher/dashboard";
+  const label = current === "teacher" ? "切换到学生端" : "切换到教师端";
   return (
-    <Link className="student-button-secondary whitespace-nowrap" href={target}>
-      {current === "teacher" ? "切换到学生端" : "切换到教师端"}
+    <Link
+      aria-label={label}
+      className="student-button-secondary whitespace-nowrap"
+      href={target}
+    >
+      <span className="md:hidden">{current === "teacher" ? "学生端" : "教师端"}</span>
+      <span className="hidden md:inline">{label}</span>
     </Link>
   );
 }

@@ -14,7 +14,6 @@ export type CacheInvalidationMutation =
   | "WRITING_REVIEW_UPDATED"
   | "WRITING_REVIEW_PUBLISHED"
   | "ASSIGNMENT_UPDATED"
-  | "TEACHER_STATS_UPDATED"
   | "TEACHER_BINDING_UPDATED"
   | "WORDBOOK_CHANGED"
   | "WORDBOOK_REVIEW_CHANGED"
@@ -35,7 +34,6 @@ export type CacheInvalidationDomain =
   | "studentWritingCorrections"
   | "studentPublishedReviews"
   | "studentAssignments"
-  | "teacherStats"
   | "teacherDashboard"
   | "teacherStudentOverview"
   | "teacherQuestionBank"
@@ -76,7 +74,6 @@ const BASE_INVALIDATION_MATRIX: Record<
     "studentWritingCatalog",
     "studentWritingHistory",
     "studentPublishedReviews",
-    "teacherStats",
     "teacherQuestionBank",
     "teacherWritingReviews",
     "teacherWritingReviewWorkspace"
@@ -88,7 +85,6 @@ const BASE_INVALIDATION_MATRIX: Record<
     // A BAS item can be one item of an Assignment Group, so its own attempt
     // is also the completion signal for the Assignment cards.
     "studentAssignments",
-    "teacherStats",
     "teacherDashboard"
   ],
   WRONGBOOK_CHANGED: ["studentWrongQuestions"],
@@ -148,9 +144,7 @@ const BASE_INVALIDATION_MATRIX: Record<
     "teacherClasses",
     "teacherClassReviews"
   ],
-  TEACHER_STATS_UPDATED: ["teacherStats"],
   TEACHER_BINDING_UPDATED: [
-    "teacherStats",
     "teacherDashboard",
     "teacherStudentOverview",
     "teacherReadingStatistics",

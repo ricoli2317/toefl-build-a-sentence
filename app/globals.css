@@ -254,6 +254,12 @@ select {
     @apply min-h-11 rounded-[10px] border border-student-border bg-white px-3 py-2 text-sm font-medium text-student-text placeholder:text-student-muted focus:border-student-primary;
   }
 
+  /* The shared Admin statistics search fields render their own clear button. */
+  .statistics-search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
   .teacher-empty,
   .teacher-loading,
   .teacher-error {

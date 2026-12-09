@@ -32,15 +32,17 @@ export function SignOutButton({
 
   return (
     <button
+      aria-label={locale === "zh-CN" ? "退出登录" : "Sign out"}
       className={
         variant === "student"
-          ? "student-button-secondary"
-          : "rounded-md border border-line bg-white px-3 py-2 text-sm font-semibold hover:border-ocean"
+          ? "student-button-secondary whitespace-nowrap"
+          : "whitespace-nowrap rounded-md border border-line bg-white px-3 py-2 text-sm font-semibold hover:border-ocean"
       }
       onClick={signOut}
       type="button"
     >
-      {locale === "zh-CN" ? "退出登录" : "Sign out"}
+      <span className="md:hidden">{locale === "zh-CN" ? "退出" : "Sign out"}</span>
+      <span className="hidden md:inline">{locale === "zh-CN" ? "退出登录" : "Sign out"}</span>
     </button>
   );
 }

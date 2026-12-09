@@ -198,31 +198,6 @@ test("dashboard activity respects the recent limit without mixing domains", () =
   assert.deepEqual(activity.map((item) => item.activityId), ["r-4", "r-3"]);
 });
 
-test("/api/teacher/stats splits Admin roster scope from Teacher binding scope", () => {
-  const stats = read("app/api/teacher/stats/route.ts");
-  assert.match(stats, /const isAdmin = auth\.role === "admin"/);
-  assert.match(stats, /const scopedStudentIds = await listVisibleStudentIds\(db, actor\)/);
-  assert.match(stats, /listTeacherStudentDomainBindings\(db, actor\)/);
-  assert.match(stats, /const hasWritingDomain = isAdmin \|\| teacherDomains\.includes\("writing"\)/);
-  assert.match(stats, /const writingStudentIds = !hasWritingDomain/);
-  assert.match(stats, /fetchRowsForStudentIds<ProfileRow>\(scopedStudentIds/);
-  assert.match(stats, /fetchRowsForStudentIds<AttemptRow>\(writingStudentIds/);
-  assert.match(stats, /fetchRowsForStudentIds<AnswerRow>\(writingStudentIds/);
-  assert.doesNotMatch(stats, /fetchRowsForStudentIds<AttemptRow>\(scopedStudentIds/);
-  assert.doesNotMatch(stats, /fetchRowsForStudentIds<AnswerRow>\(scopedStudentIds/);
-  assert.match(stats, /domains: studentDomains\.get\(studentId\) \?\? \[\]/);
-  assert.match(stats, /teacherDomains,/);
-  assert.doesNotMatch(stats, /owner_id/);
-});
-
-test("reading-only teachers never load BAS question metadata through teacher stats", () => {
-  const stats = read("app/api/teacher/stats/route.ts");
-  const basBlock = stats.match(/hasWritingDomain\s*\?\s*Promise\.all\(\[[\s\S]*?\]\)\s*:\s*null/)?.[0] ?? "";
-  assert.match(basBlock, /from\("questions"\)/);
-  assert.match(basBlock, /from\("practice_items"\)/);
-  assert.match(basBlock, /from\("practice_item_sources"\)/);
-});
-
 test("/api/teacher/dashboard is teacher-only, lightweight, and binding-scoped", () => {
   const dashboard = read("app/api/teacher/dashboard/route.ts");
   const dashboardLib = read("lib/teacherDashboardServer.ts");
@@ -257,7 +232,6 @@ test("student Reading detail API requires a reading binding and reuses Reading s
   assert.doesNotMatch(lib, /correct_option_id|correct_anchor_id|correct_sentence_id|missing_text/);
 
   const statsLib = read("lib/reading/teacherStats.ts");
-  assert.match(statsLib, /buildTeacherReadingStats\(/);
   assert.match(statsLib, /export function readingItemDisplayName\(/);
 });
 
@@ -297,7 +271,7 @@ test("Phase 6: teacher home hosts the three work entries and the shared student 
 test("student summary uses the scoped student practice endpoint instead of global stats", () => {
   const dashboard = read("components/TeacherDashboard.tsx");
   const summaryRegion = dashboard.match(
-    /export function TeacherStudentSummary[\s\S]*?export function TeacherSetsList/
+    /export function TeacherStudentSummary[\s\S]*?export function TeacherStudentSetDetails/
   )?.[0] ?? "";
   assert.match(summaryRegion, /TeacherStudentPracticeWorkspace/);
   assert.doesNotMatch(summaryRegion, /useTeacherStats/);
@@ -332,7 +306,7 @@ test("binding updates invalidate dashboard, student overview, and student Readin
   assert.match(cache, /case "teacherDashboard":[\s\S]*TEACHER_DASHBOARD_CACHE_KEY/);
   assert.match(cache, /case "teacherStudentOverview":[\s\S]*TEACHER_STUDENT_OVERVIEW_CACHE_KEY/);
   assert.match(cache, /case "teacherReadingStatistics":[\s\S]*TEACHER_STUDENT_PRACTICE_CACHE_PREFIX/);
-  assert.match(cache, /TEACHER_STATS_CACHE_SCHEMA_VERSION = 3/);
+  assert.doesNotMatch(cache, /TEACHER_STATS_CACHE_KEY/);
 });
 
 test("Phase 2/3 permissions stay intact for assignment and admin boundaries", () => {
@@ -342,10 +316,9 @@ test("Phase 2/3 permissions stay intact for assignment and admin boundaries", ()
   assert.doesNotMatch(accountAccess, /\.eq\("owner_id",/);
   assert.match(accountAccess, /listTeacherStudentDomainBindings/);
 
-  const readingRoute = read("app/api/teacher/reading/statistics/route.ts");
-  assert.match(readingRoute, /requireAdmin\(token\)/);
+  const readingRoute = read("app/api/admin/statistics/reading/ranking/route.ts");
+  assert.match(readingRoute, /requireStatisticsAdmin/);
   assert.doesNotMatch(readingRoute, /requireTeacherOnly/);
-  assert.match(readingRoute, /listVisibleStudentIds\([\s\S]*"reading"/);
 
   const adminBindings = read("app/api/admin/student-bindings/route.ts");
   assert.match(adminBindings, /requireAdmin/);

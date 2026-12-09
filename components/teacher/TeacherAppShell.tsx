@@ -192,7 +192,7 @@ export function TeacherAppShell({
         onMouseEnter={workspace ? showHeaderOverlay : undefined}
         onMouseLeave={workspace ? hideHeaderOverlaySoon : undefined}
       >
-        <div className="flex h-full items-center justify-between gap-4 px-5 sm:px-7 lg:px-8">
+        <div className="flex h-full items-center justify-between gap-2 px-3 md:gap-4 md:px-7 lg:px-8">
           <div className="flex items-center gap-3">
             {showSidebar ? (
               <button
@@ -219,7 +219,10 @@ export function TeacherAppShell({
             ) : null}
             <SignOutButton locale="zh-CN" variant="student" />
             {role === "admin" ? (
-              <Link className="teacher-button-primary" href="/teacher/import">
+              <Link
+                className="teacher-button-primary hidden md:inline-flex"
+                href="/teacher/import"
+              >
                 <CloudUpload aria-hidden="true" size={17} strokeWidth={2} />
                 导入 CSV
               </Link>

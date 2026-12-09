@@ -193,11 +193,11 @@ test("teacher home makes no dashboard aggregation request and only reuses the st
 });
 
 test("whole-student statistics APIs reject Teacher access", () => {
-  const stats = read("app/api/teacher/stats/route.ts");
-  assert.match(stats, /requireAdmin\(token\)/);
-  assert.doesNotMatch(stats, /requireTeacherOnly/);
-  const readingStats = read("app/api/teacher/reading/statistics/route.ts");
-  assert.match(readingStats, /requireAdmin\(token\)/);
+  const basStats = read("app/api/admin/statistics/bas/ranking/route.ts");
+  assert.match(basStats, /requireStatisticsAdmin/);
+  assert.doesNotMatch(basStats, /requireTeacherOnly/);
+  const readingStats = read("app/api/admin/statistics/reading/ranking/route.ts");
+  assert.match(readingStats, /requireStatisticsAdmin/);
   assert.doesNotMatch(readingStats, /requireTeacherOnly/);
 });
 

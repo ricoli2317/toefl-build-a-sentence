@@ -59,17 +59,13 @@ test("Phase 3 case 3-4: writing review and AI APIs are teacher-only and 403 for 
 });
 
 test("Phase 3 case 5: whole-student statistics are Admin-only and closed to Teacher", () => {
-  const reading = read("app/api/teacher/reading/statistics/route.ts");
-  assert.match(reading, /requireAdmin\(token\)/);
+  const reading = read("app/api/admin/statistics/reading/ranking/route.ts");
+  assert.match(reading, /requireStatisticsAdmin/);
   assert.doesNotMatch(reading, /requireTeacherOnly/);
-  assert.match(reading, /status: auth\.role \? 403 : 401/);
-  assert.match(reading, /listVisibleStudentIds/);
-  assert.match(reading, /"reading"/);
 
-  const stats = read("app/api/teacher/stats/route.ts");
-  assert.match(stats, /requireAdmin\(token\)/);
+  const stats = read("app/api/admin/statistics/bas/ranking/route.ts");
+  assert.match(stats, /requireStatisticsAdmin/);
   assert.doesNotMatch(stats, /requireTeacherOnly/);
-  assert.match(stats, /auth\.role \? 403 : 401/);
 });
 
 test("Phase 3 case 6: admin platform management stays available to Admin", () => {
@@ -122,14 +118,24 @@ test("Phase 3 case 8: teacher operational pages render only for actual teachers"
   // Whole-student statistics pages stay open to Admin and blocked for Teacher.
   for (const pagePath of [
     "app/teacher/reading/statistics/page.tsx",
-    "app/teacher/sets/page.tsx",
-    "app/teacher/sets/[setId]/page.tsx",
-    "app/teacher/sets/[setId]/questions/[questionId]/page.tsx"
+    "app/teacher/sets/page.tsx"
   ]) {
     const source = read(pagePath);
     assert.match(source, /<AdminOnly>/, `${pagePath} must be wrapped in AdminOnly`);
     assert.match(source, /<\/AdminOnly>/, `${pagePath} must close AdminOnly`);
     assert.doesNotMatch(source, /TeacherOnly/, `${pagePath} must not stay TeacherOnly`);
+  }
+
+  // Legacy BAS detail URLs redirect into the canonical Admin-only statistics
+  // pages instead of rendering the old teacher-dashboard statistics.
+  for (const pagePath of [
+    "app/teacher/sets/[setId]/page.tsx",
+    "app/teacher/sets/[setId]/questions/[questionId]/page.tsx"
+  ]) {
+    const source = read(pagePath);
+    assert.match(source, /redirect\(/, `${pagePath} must redirect`);
+    assert.match(source, /\/statistics/, `${pagePath} must target the canonical stats page`);
+    assert.doesNotMatch(source, /TeacherSetSummary|TeacherSetQuestionDetail/);
   }
 
   const shell = read("components/teacher/TeacherAppShell.tsx");
