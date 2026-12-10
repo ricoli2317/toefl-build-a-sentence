@@ -13,7 +13,11 @@ const {
   isWritingQuestionSnapshot,
   normalizeAssignmentText,
   parseEmailRequirements,
+  sortWritingAssignmentStudentGradeRows,
   suggestAcademicDiscussionAvatarType,
+  writingAssignmentStudentGradeDisplay,
+  writingAssignmentStudentGradeLabel,
+  writingAssignmentStudentGradeSortValue,
   writingAssignmentTitle,
   writingAssignmentWithdrawBlockedMessage
 } = require("../lib/writingAssignments.ts");
@@ -104,6 +108,121 @@ test("assignment normalization repairs Unicode and high-confidence PDF ligature 
   );
   assert.equal(normalizeAssignmentText("wifi connection remains separate"), "wifi connection remains separate");
 });
+
+test("assignment detail 正确率 uses stored counts and keeps 0% as a valid grade", () => {
+  const cases = [
+    ["build_sentence", { correct: 7, total: 10 }, "70%"],
+    ["ctw", { correct: 8, total: 10 }, "80%"],
+    ["rdl", { correct: 1, total: 2 }, "50%"],
+    ["rap", { correct: 3, total: 5 }, "60%"],
+    ["full_set", { correct: 30, total: 50 }, "60%"],
+    ["full_set", { correct: 0, total: 50 }, "0%"],
+    ["build_sentence", { correct: 10, total: 10 }, "100%"],
+    ["ctw", { correct: 0, total: 10 }, "0%"]
+  ];
+  for (const [taskType, grade, expected] of cases) {
+    assert.equal(
+      writingAssignmentStudentGradeLabel(
+        writingAssignmentStudentGradeDisplay({ taskType, grade })
+      ),
+      expected
+    );
+  }
+  assert.equal(
+    writingAssignmentStudentGradeLabel(
+      writingAssignmentStudentGradeDisplay({ taskType: "ctw", grade: null })
+    ),
+    "—",
+    "historical rows without valid grading never default to 0%"
+  );
+  assert.equal(
+    writingAssignmentStudentGradeLabel(
+      writingAssignmentStudentGradeDisplay({ taskType: "ctw", grade: { correct: 0, total: 0 } })
+    ),
+    "—"
+  );
+  assert.equal(
+    writingAssignmentStudentGradeLabel(
+      writingAssignmentStudentGradeDisplay({ taskType: "ctw", grade: { correct: null, total: 10 } })
+    ),
+    "—",
+    "a missing correct count is never coerced into 0%"
+  );
+});
+
+test("assignment detail WE / AD shows only the published final score and 待评分 otherwise", () => {
+  const email = (publishedScore, submitted) => writingAssignmentStudentGradeLabel(
+    writingAssignmentStudentGradeDisplay({
+      publishedScore,
+      submitted,
+      taskType: "email"
+    })
+  );
+  assert.equal(email(3, true), "3/5");
+  assert.equal(email(0, true), "0/5");
+  assert.equal(email(5, true), "5/5");
+  assert.equal(email(null, true), "待评分");
+  assert.equal(email(null, false), "—");
+  assert.equal(email(6, true), "待评分", "an invalid score is not published grading");
+  assert.equal(
+    writingAssignmentStudentGradeLabel(
+      writingAssignmentStudentGradeDisplay({
+        publishedScore: 4,
+        submitted: true,
+        taskType: "academic_discussion"
+      })
+    ),
+    "4/5"
+  );
+});
+
+test("assignment grade sorting compares mixed types by ratio and keeps missing rows last", () => {
+  const rows = [
+    gradeRow("a", "ctw", { correct: 5, total: 10 }, null),
+    gradeRow("b", "email", null, 3),
+    gradeRow("c", "rdl", null, null),
+    gradeRow("d", "rap", { correct: 9, total: 10 }, null),
+    gradeRow("e", "build_sentence", null, null)
+  ];
+  assert.deepEqual(ids(sortWritingAssignmentStudentGradeRows(rows, "asc")), ["a", "b", "d", "c", "e"]);
+  assert.deepEqual(ids(sortWritingAssignmentStudentGradeRows(rows, "desc")), ["d", "b", "a", "c", "e"]);
+  // Equal graded values keep the original Assignment order.
+  const ties = [
+    gradeRow("first", "ctw", { correct: 8, total: 10 }, null),
+    gradeRow("second", "full_set", { correct: 40, total: 50 }, null)
+  ];
+  assert.deepEqual(ids(sortWritingAssignmentStudentGradeRows(ties, "desc")), ["first", "second"]);
+  // Same displayed integer percent, but the exact ratio decides the order.
+  const roundedTie = [
+    gradeRow("two-of-three", "ctw", { correct: 2, total: 3 }, null),
+    gradeRow("sixty-seven", "rdl", { correct: 67, total: 100 }, null)
+  ];
+  assert.deepEqual(
+    ids(sortWritingAssignmentStudentGradeRows(roundedTie, "asc")),
+    ["two-of-three", "sixty-seven"]
+  );
+  assert.equal(
+    writingAssignmentStudentGradeSortValue(
+      writingAssignmentStudentGradeDisplay({ publishedScore: 3, submitted: true, taskType: "email" })
+    ),
+    0.6
+  );
+});
+
+function gradeRow(id, taskType, grade, publishedScore) {
+  return {
+    assignment: { assignment_id: id, task_type: taskType },
+    progress: {
+      grade,
+      latest_submitted_attempt_id: publishedScore === null ? null : `attempt-${id}`,
+      published_score: publishedScore
+    }
+  };
+}
+
+function ids(rows) {
+  return rows.map((row) => row.assignment.assignment_id);
+}
 
 test("custom Academic Discussion stores selected avatar types and preserves manual choice", () => {
   const question = buildCustomWritingQuestionSnapshot({
@@ -515,9 +634,12 @@ test("assignment student rows link latest submissions to the existing review wor
   );
   assert.match(route, /latestSubmissionByStudent/);
   assert.match(route, /isLaterWritingAssignmentSubmission/);
-  assert.match(route, /\.select\("attempt_id,status,published_at"\)/);
+  // The detail reads the same published review summary as the batch route, so
+  // its 正确率 / 得分 score can never come from an AI or unpublished draft.
+  assert.match(route, /loadWritingReviewSummaries/);
   assert.match(route, /latest_submitted_attempt_id:/);
   assert.match(route, /latest_review_status:/);
+  assert.match(route, /published_score:/);
   // Every detail page renders its row action through the one shared body and
   // the one shared item action helper (WE / AD = 批改, everything else = 查看).
   assert.match(body, /teacherAssignmentItemAction/);

@@ -83,9 +83,11 @@ const BASE_INVALIDATION_MATRIX: Record<
     "studentPracticeHistory",
     "studentWrongQuestions",
     // A BAS item can be one item of an Assignment Group, so its own attempt
-    // is also the completion signal for the Assignment cards.
+    // is also the completion signal for the Assignment cards and their
+    // per-row 正确率 / 得分.
     "studentAssignments",
-    "teacherDashboard"
+    "teacherDashboard",
+    "teacherAssignments"
   ],
   WRONGBOOK_CHANGED: ["studentWrongQuestions"],
   WRITING_DRAFT_UPDATED: ["studentWritingOverview"],

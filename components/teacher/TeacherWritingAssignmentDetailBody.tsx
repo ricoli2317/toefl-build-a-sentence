@@ -1,7 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, Clock3, FilePenLine, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  CheckCircle2,
+  Clock3,
+  FilePenLine,
+  RefreshCw
+} from "lucide-react";
 import { TeacherDataError } from "@/components/teacher/TeacherUI";
 import { TeacherPopover } from "@/components/teacher/TeacherPopover";
 import { TeacherAssignmentOverviewTable } from "@/components/teacher/TeacherAssignmentOverviewTable";
@@ -15,11 +24,15 @@ import {
 } from "@/components/assignments/AssignmentPresentation";
 import {
   collectWritingAssignmentStudentProgress,
+  sortWritingAssignmentStudentGradeRows,
   writingAssignmentCardTaskTypeBadges,
+  writingAssignmentStudentGradeDisplay,
+  writingAssignmentStudentGradeLabel,
   writingAssignmentTitle,
   type WritingAssignmentDetail,
   type WritingAssignmentLifecycleStatus,
-  type WritingAssignmentStudentDetail
+  type WritingAssignmentStudentDetail,
+  type WritingAssignmentStudentProgressGroup
 } from "@/lib/writingAssignments";
 import type { AssignmentOverview } from "@/lib/assignmentOverview";
 import {
@@ -131,70 +144,140 @@ export function TeacherWritingAssignmentDetailBody({
       {overview ? <TeacherAssignmentOverviewTable overview={overview} /> : null}
 
       <div className="grid gap-4">
-        {students.map((student) => {
-          const completedStudentItems = student.assignments.filter(
-            ({ progress: studentProgress }) => studentProgress.completed
-          ).length;
-          return (
-            <section
-              className={`${ASSIGNMENT_CARD_CLASS} p-4 sm:p-5`}
-              key={student.student_id}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-bold text-student-text">{formatManagedAccountName(student.student_name, student.student_email)}</h3>
-                  <p className="mt-1 text-xs text-student-muted">账号：{formatAccountForDisplay(student.student_email) || "—"}</p>
-                </div>
-                <AssignmentProgressText
-                  className="rounded-full bg-student-bg px-3 py-1 text-xs font-bold text-student-muted"
-                  completedCount={completedStudentItems}
-                  totalCount={student.assignments.length}
-                />
-              </div>
-              <div className="mt-4 overflow-x-auto rounded-xl border border-student-border">
-                <table className="w-full min-w-[720px] border-collapse text-left text-sm">
-                  <thead className="bg-student-bg text-student-muted">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">题目</th>
-                      <th className="px-4 py-3 font-semibold">截止时间</th>
-                      <th className="px-4 py-3 font-semibold">状态</th>
-                      <th className="px-4 py-3 text-right font-semibold">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-student-border">
-                    {student.assignments.map(({ assignment, progress: studentProgress }, index) => (
-                      <tr key={assignment.assignment_id}>
-                        <td className="px-4 py-3">
-                          <AssignmentItemHeading
-                            index={index}
-                            itemType={assignment.task_type}
-                            title={assignment.display_name || writingAssignmentTitle(assignment.question_snapshot)}
-                          />
-                        </td>
-                        <td className="px-4 py-3 text-student-muted">
-                          {assignment.due_at ? formatDate(assignment.due_at) : "无"}
-                        </td>
-                        <td className="px-4 py-3">
-                          <StudentWritingProgressBadge progress={studentProgress} />
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <StudentWritingReviewAction
-                            itemType={assignment.task_type}
-                            progress={studentProgress}
-                            returnTo={returnTo}
-                            studentId={student.student_id}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          );
-        })}
+        {students.map((student) => (
+          <StudentAssignmentCompletionCard
+            key={student.student_id}
+            returnTo={returnTo}
+            student={student}
+          />
+        ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * One recipient's completion card. The table keeps the existing column order
+ * and only adds 正确率 / 得分 between 状态 and 操作. Sorting is local to this
+ * student's rows and never changes the default Assignment order until the
+ * teacher clicks the grade header; ungraded rows always stay after graded rows.
+ */
+function StudentAssignmentCompletionCard({
+  returnTo,
+  student
+}: {
+  returnTo: string;
+  student: WritingAssignmentStudentProgressGroup;
+}) {
+  const [gradeSortDirection, setGradeSortDirection] = useState<"asc" | "desc" | null>(null);
+  const completedStudentItems = student.assignments.filter(
+    ({ progress: studentProgress }) => studentProgress.completed
+  ).length;
+  const indexedRows = student.assignments.map((row, index) => ({
+    ...row,
+    originalIndex: index
+  }));
+  const rows = gradeSortDirection
+    ? sortWritingAssignmentStudentGradeRows(indexedRows, gradeSortDirection)
+    : indexedRows;
+  const sortLabel = gradeSortDirection === "asc"
+    ? "正确率 / 得分：当前升序，点击改为降序"
+    : gradeSortDirection === "desc"
+      ? "正确率 / 得分：当前降序，点击改为升序"
+      : "按正确率 / 得分从低到高排序";
+
+  return (
+    <section className={`${ASSIGNMENT_CARD_CLASS} p-4 sm:p-5`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-bold text-student-text">{formatManagedAccountName(student.student_name, student.student_email)}</h3>
+          <p className="mt-1 text-xs text-student-muted">账号：{formatAccountForDisplay(student.student_email) || "—"}</p>
+        </div>
+        <AssignmentProgressText
+          className="rounded-full bg-student-bg px-3 py-1 text-xs font-bold text-student-muted"
+          completedCount={completedStudentItems}
+          totalCount={student.assignments.length}
+        />
+      </div>
+      <div className="mt-4 overflow-x-auto rounded-xl border border-student-border">
+        <table className="w-full min-w-[840px] border-collapse text-left text-sm">
+          <thead className="bg-student-bg text-student-muted">
+            <tr>
+              <th className="px-4 py-3 font-semibold">题目</th>
+              <th className="px-4 py-3 font-semibold">截止时间</th>
+              <th className="px-4 py-3 font-semibold">状态</th>
+              <th
+                aria-sort={
+                  gradeSortDirection === "asc"
+                    ? "ascending"
+                    : gradeSortDirection === "desc"
+                      ? "descending"
+                      : "none"
+                }
+                className="px-4 py-3 font-semibold"
+              >
+                <button
+                  aria-label={sortLabel}
+                  className="inline-flex items-center gap-1 font-semibold text-student-muted transition hover:text-student-text"
+                  onClick={() => setGradeSortDirection((current) =>
+                    current === "asc" ? "desc" : "asc"
+                  )}
+                  title={sortLabel}
+                  type="button"
+                >
+                  正确率 / 得分
+                  {gradeSortDirection === "asc" ? (
+                    <ArrowUp aria-hidden="true" size={13} />
+                  ) : gradeSortDirection === "desc" ? (
+                    <ArrowDown aria-hidden="true" size={13} />
+                  ) : (
+                    <ArrowUpDown aria-hidden="true" size={13} />
+                  )}
+                </button>
+              </th>
+              <th className="px-4 py-3 text-right font-semibold">操作</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-student-border">
+            {rows.map(({ assignment, originalIndex, progress: studentProgress }) => (
+              <tr key={assignment.assignment_id}>
+                <td className="px-4 py-3">
+                  <AssignmentItemHeading
+                    index={originalIndex}
+                    itemType={assignment.task_type}
+                    title={assignment.display_name || writingAssignmentTitle(assignment.question_snapshot)}
+                  />
+                </td>
+                <td className="px-4 py-3 text-student-muted">
+                  {assignment.due_at ? formatDate(assignment.due_at) : "无"}
+                </td>
+                <td className="px-4 py-3">
+                  <StudentWritingProgressBadge progress={studentProgress} />
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 text-student-text">
+                  {writingAssignmentStudentGradeLabel(
+                    writingAssignmentStudentGradeDisplay({
+                      grade: studentProgress.grade,
+                      publishedScore: studentProgress.published_score,
+                      submitted: Boolean(studentProgress.latest_submitted_attempt_id),
+                      taskType: assignment.task_type
+                    })
+                  )}
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <StudentWritingReviewAction
+                    itemType={assignment.task_type}
+                    progress={studentProgress}
+                    returnTo={returnTo}
+                    studentId={student.student_id}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

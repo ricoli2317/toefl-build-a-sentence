@@ -45,9 +45,15 @@ export function TeacherWritingAssignmentDetailView({
   const [mutating, setMutating] = useState(false);
   const [mutationError, setMutationError] = useState("");
   const cacheKey = `${TEACHER_WRITING_ASSIGNMENTS_CACHE_PREFIX}:detail:${assignmentId}`;
-  const { data, error, loading } = useTeacherCachedData<{ assignment: WritingAssignmentDetail }>(
+  const { data, error, loading, refreshing } = useTeacherCachedData<{
+    assignment: WritingAssignmentDetail;
+  }>(
     cacheKey,
-    () => teacherApiFetch(`/api/teacher/writing/assignments/${encodeURIComponent(assignmentId)}`)
+    () => teacherApiFetch(`/api/teacher/writing/assignments/${encodeURIComponent(assignmentId)}`),
+    // Entering the detail revalidates its cached scores once, so a submission,
+    // return, resubmission or published review is never hidden by an older
+    // in-session payload.
+    { refreshOnMount: true }
   );
 
   if (loading) {
@@ -103,7 +109,7 @@ export function TeacherWritingAssignmentDetailView({
       errorText={mutationError}
       lifecycleStatus={assignment.status}
       onRefresh={() => cache.invalidate(cacheKey)}
-      refreshing={mutating}
+      refreshing={mutating || refreshing}
       returnTo={assignmentDetailHref}
       title={assignmentTitle}
       totalCount={assignment.assigned_count}

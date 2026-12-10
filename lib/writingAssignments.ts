@@ -78,6 +78,12 @@ export type WritingAssignmentSummary = {
   category_total_questions?: number | null;
 };
 
+/** Stored grading counts of one existing read-only result. */
+export type WritingAssignmentStudentGrade = {
+  correct: number;
+  total: number;
+};
+
 export type WritingAssignmentStudentDetail = {
   student_id: string;
   student_name: string;
@@ -88,6 +94,17 @@ export type WritingAssignmentStudentDetail = {
   latest_submitted_attempt_id: string | null;
   latest_review_status: "reviewing" | "published" | null;
   status: WritingAssignmentStudentStatus;
+  /**
+   * Stored grading of the exact latest valid read-only result (BAS / CTW /
+   * RDL / RAP / Full Set) that the row's 查看 action opens. Missing historical
+   * grading stays null and renders as `—`, never as 0%.
+   */
+  grade?: WritingAssignmentStudentGrade | null;
+  /**
+   * WE / AD only: the published final teacher score (0-5) of the latest
+   * submission. AI scores and unpublished drafts never enter this field.
+   */
+  published_score?: number | null;
   /**
    * True when the student finished this item, whatever its type. Writing items
    * complete by submitting; read-only items (BAS / Reading) complete through
@@ -866,6 +883,123 @@ export function isWritingReviewItemType(itemType: AssignmentItemType) {
   return itemType === "email" || itemType === "academic_discussion";
 }
 
+export const WRITING_ASSIGNMENT_SCORE_MAX = 5;
+
+export type WritingAssignmentStudentGradeDisplay =
+  | { kind: "accuracy"; percent: number; ratio: number }
+  | { kind: "score"; score: number; max: number }
+  | { kind: "pending" }
+  | { kind: "none" };
+
+/**
+ * One shared display rule for the teacher Assignment row's 正确率 / 得分:
+ *
+ *   BAS / CTW / RDL / RAP / Full Set -> stored correct / total as an integer %
+ *   WE / AD                          -> published final teacher score / 5
+ *
+ * A submitted WE / AD item without a published valid score is 待评分. A
+ * read-only item with no stored grading is `—` (never 0%). A real 0/10 grade is
+ * valid and renders 0%.
+ */
+export function writingAssignmentStudentGradeDisplay(input: {
+  taskType: AssignmentItemType;
+  grade?: WritingAssignmentStudentGrade | null;
+  publishedScore?: number | null;
+  submitted?: boolean;
+}): WritingAssignmentStudentGradeDisplay {
+  if (isWritingReviewItemType(input.taskType)) {
+    const score = input.publishedScore;
+    if (
+      typeof score === "number" &&
+      Number.isFinite(score) &&
+      score >= 0 &&
+      score <= WRITING_ASSIGNMENT_SCORE_MAX
+    ) {
+      return { kind: "score", max: WRITING_ASSIGNMENT_SCORE_MAX, score };
+    }
+    return input.submitted ? { kind: "pending" } : { kind: "none" };
+  }
+  const grade = input.grade;
+  const correct = grade && typeof grade.correct === "number"
+    ? grade.correct
+    : Number.NaN;
+  const total = grade && typeof grade.total === "number"
+    ? grade.total
+    : Number.NaN;
+  if (
+    !Number.isFinite(correct) ||
+    !Number.isFinite(total) ||
+    total <= 0 ||
+    correct < 0
+  ) {
+    return { kind: "none" };
+  }
+  const ratio = Math.min(correct, total) / total;
+  return {
+    kind: "accuracy",
+    percent: Math.min(100, Math.max(0, Math.round(ratio * 100))),
+    ratio
+  };
+}
+
+export function writingAssignmentStudentGradeLabel(
+  display: WritingAssignmentStudentGradeDisplay
+) {
+  if (display.kind === "accuracy") return `${display.percent}%`;
+  if (display.kind === "score") return `${display.score}/${display.max}`;
+  if (display.kind === "pending") return "待评分";
+  return "—";
+}
+
+/**
+ * Mixed item types sort by the same 0..1 ratio internally. A missing grade is
+ * always null so the caller can keep it after every graded row in both
+ * directions.
+ */
+export function writingAssignmentStudentGradeSortValue(
+  display: WritingAssignmentStudentGradeDisplay
+) {
+  if (display.kind === "accuracy") return display.ratio;
+  if (display.kind === "score" && display.max > 0) return display.score / display.max;
+  return null;
+}
+
+/** Stable grade sort for one student's Assignment rows; missing grades stay last. */
+export function sortWritingAssignmentStudentGradeRows<
+  T extends {
+    assignment: { task_type: AssignmentItemType };
+    progress: WritingAssignmentStudentDetail;
+  }
+>(
+  rows: ReadonlyArray<T>,
+  direction: "asc" | "desc"
+): T[] {
+  return rows
+    .map((row, index) => ({
+      index,
+      row,
+      value: writingAssignmentStudentGradeSortValue(
+        writingAssignmentStudentGradeDisplay({
+          taskType: row.assignment.task_type,
+          grade: row.progress.grade,
+          publishedScore: row.progress.published_score,
+          submitted: Boolean(row.progress.latest_submitted_attempt_id)
+        })
+      )
+    }))
+    .sort((left, right) => {
+      if (left.value === null || right.value === null) {
+        if (left.value === null && right.value === null) return left.index - right.index;
+        return left.value === null ? 1 : -1;
+      }
+      const compared = direction === "asc"
+        ? left.value - right.value
+        : right.value - left.value;
+      return compared || left.index - right.index;
+    })
+    .map((entry) => entry.row);
+}
+
 /**
  * Item types whose Assignment display title is resolved from the current
  * logical question / practice item instead of the stored snapshot: WE / AD
@@ -1222,9 +1356,11 @@ function missingWritingAssignmentStudentProgress(student: {
     ...student,
     assigned_at: "",
     first_submitted_at: null,
+    grade: null,
     has_attempt: false,
     latest_submitted_attempt_id: null,
     latest_review_status: null,
+    published_score: null,
     status: "pending"
   };
 }

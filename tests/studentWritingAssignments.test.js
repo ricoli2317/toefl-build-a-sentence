@@ -363,8 +363,10 @@ test("teacher assignment APIs count published reviews and keep the item time bou
   assert.match(listRoute, /review\.status === "published" && review\.published_at/);
   assert.match(listRoute, /published_count/);
   assert.match(listRoute, /isTeacherAssignmentStudentCompleted/);
-  assert.match(detailRoute, /from\("writing_reviews"\)/);
-  assert.match(detailRoute, /review\.status === "published" && review\.published_at/);
+  // The single detail uses the same published-review summary reader as the
+  // batch detail, so both entry points share the final published score rule.
+  assert.match(detailRoute, /loadWritingReviewSummaries/);
+  assert.match(detailRoute, /latestReview\?\.status === "published"/);
   assert.match(detailRoute, /isTeacherAssignmentStudentCompleted/);
   // Every read-only lookup carries the membership's own assigned_at boundary.
   assert.match(detailRoute, /boundaryAt: member\.assigned_at/);

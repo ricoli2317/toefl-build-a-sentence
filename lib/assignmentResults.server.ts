@@ -121,6 +121,12 @@ export async function loadAssignmentStudentResults(input: {
    * `assignmentStudentResultKey`. The existing result shape is never changed.
    */
   grades?: Map<string, AssignmentItemGrade>;
+  /**
+   * Full Set grading is read from the existing per-Module summary rows. It
+   * stays in its own sink because the 作业总览 column historically treats Full
+   * Set as "no stored grading"; the teacher detail row opts in separately.
+   */
+  fullSetGrades?: Map<string, AssignmentItemGrade>;
 }): Promise<AssignmentStudentResultMap> {
   const results: AssignmentStudentResultMap = new Map();
   const studentIds = Array.from(new Set(input.studentIds));
@@ -155,7 +161,12 @@ export async function loadAssignmentStudentResults(input: {
 
   const [readingRows, fullSetRows, basRows, categoryRows] = await Promise.all([
     readReadingAttemptRows(input.db, unique(readingItems.map((item) => item.itemId)), unique(readingItems.map((item) => item.studentId))),
-    readFullSetAttemptRows(input.db, unique(fullSetItems.map((item) => item.itemId)), unique(fullSetItems.map((item) => item.studentId))),
+    readFullSetAttemptRows(
+      input.db,
+      unique(fullSetItems.map((item) => item.itemId)),
+      unique(fullSetItems.map((item) => item.studentId)),
+      Boolean(input.fullSetGrades)
+    ),
     readBuildSentenceAttemptRows(
       input.db,
       unique(basItems.map((item) => item.sourceSetId!).filter(Boolean)),
@@ -169,7 +180,14 @@ export async function loadAssignmentStudentResults(input: {
   ]);
 
   applyScopes(results, readingItems, readingRows, "reading_attempt", input.grades);
-  applyScopes(results, fullSetItems, fullSetRows, "reading_full_set", input.grades);
+  applyScopes(
+    results,
+    fullSetItems,
+    fullSetRows,
+    "reading_full_set",
+    input.grades,
+    input.fullSetGrades
+  );
   applyScopes(results, basItems, basRows, "bas_set", input.grades);
   applyCategoryScopes(results, categoryItems, categoryRows, input.grades);
 
@@ -345,7 +363,8 @@ function applyScopes(
   scopes: ReadonlyArray<AssignmentResultScope>,
   rows: ReadonlyArray<ResultAttemptRow>,
   kind: TeacherAssignmentItemResult["kind"],
-  grades?: Map<string, AssignmentItemGrade>
+  grades?: Map<string, AssignmentItemGrade>,
+  fullSetGrades?: Map<string, AssignmentItemGrade>
 ) {
   const rowsByKey = new Map<string, ResultAttemptRow[]>();
   for (const row of rows) {
@@ -373,7 +392,12 @@ function applyScopes(
         : current
     );
     if (latest.completed) {
-      setGrade(grades, scope.assignmentId, scope.studentId, latest.grade);
+      setGrade(
+        kind === "reading_full_set" ? fullSetGrades : grades,
+        scope.assignmentId,
+        scope.studentId,
+        latest.grade
+      );
     }
     const availableResult = latest.completed
       ? kind === "bas_set"
@@ -559,7 +583,8 @@ type FullSetAttemptRow = {
 async function readFullSetAttemptRows(
   db: SupabaseClient,
   fullSetIds: string[],
-  studentIds: string[]
+  studentIds: string[],
+  withGrades = false
 ) {
   const rows: ResultAttemptRow[] = [];
   if (fullSetIds.length === 0 || studentIds.length === 0) return rows;
@@ -588,7 +613,71 @@ async function readFullSetAttemptRows(
       }
     }
   }
-  return rows;
+  if (!withGrades || rows.length === 0) return rows;
+  // Full Set has no correct/total columns on its attempt row. The two Module
+  // summary rows already hold the same aggregate the result page derives from
+  // its answers (sum of correct / sum of 15 + 35), so no per-question answer
+  // rows are loaded here. Callers that do not display the grade opt out, so
+  // the list / class overview pages keep their existing query count.
+  const grades = await readFullSetAttemptGrades(
+    db,
+    rows.map((row) => row.attemptId)
+  );
+  return rows.map((row) => ({
+    ...row,
+    grade: grades.get(row.attemptId) ?? null
+  }));
+}
+
+type FullSetModuleAttemptRow = {
+  attempt_id: string;
+  status: string;
+  correct_points: number | null;
+  total_points: number | null;
+};
+
+async function readFullSetAttemptGrades(
+  db: SupabaseClient,
+  attemptIds: string[]
+): Promise<Map<string, AssignmentItemGrade>> {
+  const grades = new Map<string, AssignmentItemGrade>();
+  const ids = unique(attemptIds);
+  if (ids.length === 0) return grades;
+  const aggregateByAttempt = new Map<
+    string,
+    { correct: number; submittedModules: number; total: number }
+  >();
+  for (const batch of chunk(ids)) {
+    const result = await readAllSupabaseRows<FullSetModuleAttemptRow>((from, to) =>
+      db
+        .from("reading_full_set_module_attempts")
+        .select("attempt_id,status,correct_points,total_points")
+        .in("attempt_id", batch)
+        .order("attempt_id", { ascending: true })
+        .range(from, to)
+    );
+    if (result.error) throw result.error;
+    for (const row of result.data ?? []) {
+      if (row.status !== "submitted") continue;
+      const aggregate = aggregateByAttempt.get(row.attempt_id) ?? {
+        correct: 0,
+        submittedModules: 0,
+        total: 0
+      };
+      aggregate.correct += Math.max(0, numericCount(row.correct_points) ?? 0);
+      aggregate.total += Math.max(0, numericCount(row.total_points) ?? 0);
+      aggregate.submittedModules += 1;
+      aggregateByAttempt.set(row.attempt_id, aggregate);
+    }
+  }
+  aggregateByAttempt.forEach((aggregate, attemptId) => {
+    // Only a fully submitted Full Set (Module 1 + Module 2) has the official
+    // 50-point denominator the result page uses.
+    if (aggregate.submittedModules !== 2) return;
+    const grade = gradeFromCounts(aggregate.correct, aggregate.total);
+    if (grade) grades.set(attemptId, grade);
+  });
+  return grades;
 }
 
 type BuildSentenceAttemptRow = {

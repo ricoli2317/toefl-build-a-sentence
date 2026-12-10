@@ -6,9 +6,12 @@ import { resolveAssignmentCatalogItemIds } from "@/lib/assignmentCatalog.server"
 import { loadWritingAssignmentClassRefs } from "@/lib/teacherClasses.server";
 import {
   assignmentStudentResult,
-  loadAssignmentStudentResults
+  assignmentStudentResultKey,
+  loadAssignmentStudentResults,
+  type AssignmentItemGrade
 } from "@/lib/assignmentResults.server";
 import { loadWritingAssignmentGroupTitles } from "@/lib/writingAssignmentsGroupTitles.server";
+import { loadWritingReviewSummaries } from "@/lib/writingReviewSummaries.server";
 import {
   buildCustomWritingQuestionSnapshot,
   calculateWritingAssignmentStudentStatus,
@@ -34,7 +37,6 @@ export const dynamic = "force-dynamic";
 type MemberRow = { student_id: string; assigned_at: string };
 type ProfileRow = { id: string; email: string | null; full_name: string | null };
 type AttemptRow = { attempt_id: string; user_id: string; status: string; submitted_at: string | null };
-type ReviewRow = { attempt_id: string; status: string; published_at: string | null };
 
 const ASSIGNMENT_FIELDS =
   "assignment_id,group_id,group_position,task_type,question_source,question_id,question_snapshot,status,deleted_at,due_at,created_at,updated_at";
@@ -96,6 +98,8 @@ export async function GET(
     if (membersResult.error) throw membersResult.error;
     const members = membersResult.data ?? [];
     const studentIds = members.map((member) => member.student_id);
+    const assignmentGrades = new Map<string, AssignmentItemGrade>();
+    const fullSetGrades = new Map<string, AssignmentItemGrade>();
     const [profiles, attempts, studentResultMap] = await Promise.all([
       readProfiles(auth.supabase, studentIds),
       reviewBased
@@ -114,6 +118,8 @@ export async function GET(
         ? Promise.resolve(new Map())
         : loadAssignmentStudentResults({
             db: auth.supabase,
+            fullSetGrades,
+            grades: assignmentGrades,
             items: members.map((member) => ({
               assignmentId: String(assignment.assignment_id),
               // assigned_at is the authoritative boundary; a legacy row without
@@ -145,29 +151,10 @@ export async function GET(
       }
     }
 
-    const latestAttemptIds = Array.from(
-      latestSubmissionByStudent.values(),
-      (attempt) => attempt.attempt_id
+    const reviewStatusByAttemptId = await loadWritingReviewSummaries(
+      auth.supabase,
+      Array.from(latestSubmissionByStudent.values(), (attempt) => attempt.attempt_id)
     );
-    const reviewStatusByAttemptId = new Map<string, "reviewing" | "published">();
-    if (latestAttemptIds.length > 0) {
-      const reviews = await readAllSupabaseRows<ReviewRow>((from, to) =>
-        auth.supabase!
-          .from("writing_reviews")
-          .select("attempt_id,status,published_at")
-          .in("attempt_id", latestAttemptIds)
-          .range(from, to)
-      );
-      if (reviews.error) throw reviews.error;
-      for (const review of reviews.data ?? []) {
-        reviewStatusByAttemptId.set(
-          review.attempt_id,
-          review.status === "published" && review.published_at
-            ? "published"
-            : "reviewing"
-        );
-      }
-    }
 
     const students = members.map((member) => {
       const profile = profileById.get(member.student_id);
@@ -175,6 +162,13 @@ export async function GET(
         submissionsByStudent.get(member.student_id) ?? []
       );
       const latestSubmission = latestSubmissionByStudent.get(member.student_id);
+      const latestReview = latestSubmission
+        ? reviewStatusByAttemptId.get(latestSubmission.attempt_id) ?? null
+        : null;
+      const resultKey = assignmentStudentResultKey(
+        String(assignment.assignment_id),
+        member.student_id
+      );
       const result = assignmentStudentResult(
         studentResultMap,
         String(assignment.assignment_id),
@@ -188,9 +182,7 @@ export async function GET(
       const completed = isTeacherAssignmentStudentCompleted({
         hasResult: Boolean(result.available_result),
         itemType: assignment.task_type,
-        publishedReview: reviewBased && latestSubmission
-          ? reviewStatusByAttemptId.get(latestSubmission.attempt_id) === "published"
-          : false
+        publishedReview: reviewBased && latestReview?.status === "published"
       });
       const completedAt = reviewBased
         ? firstSubmittedAt
@@ -206,8 +198,12 @@ export async function GET(
         first_submitted_at: completedAt,
         has_attempt: reviewBased ? attemptStudents.has(member.student_id) : result.started,
         latest_submitted_attempt_id: reviewBased ? latestSubmission?.attempt_id ?? null : null,
-        latest_review_status: reviewBased && latestSubmission
-          ? reviewStatusByAttemptId.get(latestSubmission.attempt_id) ?? null
+        latest_review_status: reviewBased ? latestReview?.status ?? null : null,
+        grade: reviewBased || !result.available_result
+          ? null
+          : assignmentGrades.get(resultKey) ?? fullSetGrades.get(resultKey) ?? null,
+        published_score: reviewBased && latestReview?.status === "published"
+          ? latestReview.score ?? null
           : null,
         available_result: reviewBased ? null : result.available_result,
         available_results: reviewBased ? [] : result.available_results ?? [],

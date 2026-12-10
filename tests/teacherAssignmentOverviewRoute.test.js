@@ -193,11 +193,24 @@ test("batch overview matches per-item completion and uses the latest published r
     .filter((student) => student.completed).length;
   assert.equal(collection.completed_count, detailCompleted);
   assert.equal(detailCompleted, 2);
+  const email = collection.assignments.find(
+    (assignment) => assignment.assignment_id === "a1"
+  );
+  assert.equal(
+    email.students.find((student) => student.student_id === "s1").published_score,
+    3,
+    "the row shows the same latest published final score as the overview"
+  );
+  assert.equal(
+    email.students.find((student) => student.student_id === "s2").published_score,
+    4
+  );
   const discussion = collection.assignments.find(
     (assignment) => assignment.assignment_id === "a2"
   );
   const reviewing = discussion.students.find((student) => student.student_id === "s1");
   assert.equal(reviewing.latest_review_status, "reviewing");
+  assert.equal(reviewing.published_score, null, "unpublished drafts never expose a score");
   assert.equal(reviewing.completed, false);
 });
 
@@ -266,5 +279,8 @@ test("a one-to-one batch renders one row and no summary row", async () => {
     null,
     "a published review without a score shows — instead of 0"
   );
+  const submitted = collection.assignments[0].students[0];
+  assert.equal(submitted.latest_submitted_attempt_id, "e1");
+  assert.equal(submitted.published_score, null);
   assert.equal(collection.overview.rows[0].latestPracticeAt, null);
 });

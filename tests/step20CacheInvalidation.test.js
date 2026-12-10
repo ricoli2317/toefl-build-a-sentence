@@ -48,8 +48,9 @@ test("BAS submit invalidates logical card state while preserving the authoritati
   assert.match(studentCache, /case "studentPracticeState":[\s\S]*recordOfficialAttempt[\s\S]*updateLogicalCatalogCompletion/);
 });
 
-test("BAS submit invalidates the dashboard but not the retired global stats cache", () => {
+test("BAS submit invalidates the dashboard and the assignment 正确率 rows", () => {
   assert.match(matrix, /BAS_ATTEMPT_SUBMITTED:[\s\S]*teacherDashboard/);
+  assert.match(matrix, /BAS_ATTEMPT_SUBMITTED:[\s\S]*teacherAssignments/);
   assert.doesNotMatch(matrix, /teacherStats/);
   assert.doesNotMatch(teacherCache, /TEACHER_STATS_CACHE_KEY/);
 });

@@ -157,10 +157,13 @@ export async function GET(
         member
       ]);
     }
-    // Optional grading sink: the shared locator already reads the exact rows
+    // Optional grading sinks: the shared locator already reads the exact rows
     // that decided completion, so the overview gets their stored grading
-    // counts without a second per-item query.
+    // counts without a second per-item query. Full Set is kept apart because
+    // the overview's historical "—" column stays unchanged; the per-student
+    // 正确率 / 得分 row reads the same batched Module summary.
     const assignmentGrades = new Map<string, AssignmentItemGrade>();
+    const fullSetGrades = new Map<string, AssignmentItemGrade>();
     const [profiles, studentResultMap, latestPracticeAtByStudent] = await Promise.all([
       readProfiles(auth.supabase, memberStudentIds),
       (() => {
@@ -186,6 +189,7 @@ export async function GET(
         return items.length
           ? loadAssignmentStudentResults({
               db: auth.supabase,
+              fullSetGrades,
               grades: assignmentGrades,
               items,
               studentIds: memberStudentIds
@@ -260,6 +264,12 @@ export async function GET(
           has_attempt: reviewBased ? attemptStudents.has(key) : result.started,
           latest_submitted_attempt_id: reviewBased ? latest?.attempt_id ?? null : null,
           latest_review_status: reviewBased ? latestReviewStatus : null,
+          grade: reviewBased || !result.available_result
+            ? null
+            : assignmentGrades.get(key) ?? fullSetGrades.get(key) ?? null,
+          published_score: reviewBased && latestReviewStatus === "published"
+            ? latestReview?.score ?? null
+            : null,
           available_result: reviewBased ? null : result.available_result,
           available_results: reviewBased ? [] : result.available_results ?? [],
           completed,

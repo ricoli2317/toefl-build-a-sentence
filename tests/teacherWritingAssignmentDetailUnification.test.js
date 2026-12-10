@@ -198,6 +198,21 @@ test("student completion is one card per student and one row per assignment", ()
   assert.match(shared, /第 \$\{index \+ 1\} 篇 · /);
 });
 
+test("the shared detail table adds the sortable 正确率 / 得分 column between 状态 and 操作", () => {
+  const body = source(DETAIL_BODY);
+  assert.match(
+    body,
+    /<th className="px-4 py-3 font-semibold">状态<\/th>[\s\S]*?正确率 \/ 得分[\s\S]*?<th className="px-4 py-3 text-right font-semibold">操作<\/th>/
+  );
+  assert.match(body, /aria-sort=/);
+  assert.match(body, /sortWritingAssignmentStudentGradeRows/);
+  assert.match(body, /writingAssignmentStudentGradeDisplay/);
+  assert.match(body, /writingAssignmentStudentGradeLabel/);
+  // Missing rows are ordered after graded rows by the shared sort helper, and
+  // the visible 第 N 篇 numbering keeps the original Assignment position.
+  assert.match(body, /originalIndex/);
+});
+
 test("question preview and question progress are gone from Assignment Detail only", () => {
   const detail = source(DETAIL);
   const collectionDetail = source(COLLECTION_DETAIL);
