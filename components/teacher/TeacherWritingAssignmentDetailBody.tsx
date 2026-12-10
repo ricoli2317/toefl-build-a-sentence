@@ -3,9 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   CheckCircle2,
   Clock3,
   FilePenLine,
@@ -14,6 +11,7 @@ import {
 import { TeacherDataError } from "@/components/teacher/TeacherUI";
 import { TeacherPopover } from "@/components/teacher/TeacherPopover";
 import { TeacherAssignmentOverviewTable } from "@/components/teacher/TeacherAssignmentOverviewTable";
+import { SortableTableHeader } from "@/components/teacher/SortableTableHeader";
 import { teacherReturnToHref } from "@/lib/teacherNavigation";
 import {
   ASSIGNMENT_CARD_CLASS,
@@ -24,7 +22,7 @@ import {
 } from "@/components/assignments/AssignmentPresentation";
 import {
   collectWritingAssignmentStudentProgress,
-  sortWritingAssignmentStudentGradeRows,
+  sortWritingAssignmentStudentRows,
   writingAssignmentCardTaskTypeBadges,
   writingAssignmentStudentGradeDisplay,
   writingAssignmentStudentGradeLabel,
@@ -34,6 +32,7 @@ import {
   type WritingAssignmentStudentDetail,
   type WritingAssignmentStudentProgressGroup
 } from "@/lib/writingAssignments";
+import { nextTableSortState, type TableSortState } from "@/lib/tableSorting";
 import type { AssignmentOverview } from "@/lib/assignmentOverview";
 import {
   teacherAssignmentItemAction,
@@ -157,10 +156,9 @@ export function TeacherWritingAssignmentDetailBody({
 }
 
 /**
- * One recipient's completion card. The table keeps the existing column order
- * and only adds 正确率 / 得分 between 状态 and 操作. Sorting is local to this
- * student's rows and never changes the default Assignment order until the
- * teacher clicks the grade header; ungraded rows always stay after graded rows.
+ * One recipient's completion card. Every column except 操作 is client-sortable;
+ * sorting is local to this student's rows and never changes the original
+ * Assignment order or its 第 N 篇 numbers.
  */
 function StudentAssignmentCompletionCard({
   returnTo,
@@ -169,7 +167,7 @@ function StudentAssignmentCompletionCard({
   returnTo: string;
   student: WritingAssignmentStudentProgressGroup;
 }) {
-  const [gradeSortDirection, setGradeSortDirection] = useState<"asc" | "desc" | null>(null);
+  const [sort, setSort] = useState<TableSortState>(null);
   const completedStudentItems = student.assignments.filter(
     ({ progress: studentProgress }) => studentProgress.completed
   ).length;
@@ -177,14 +175,10 @@ function StudentAssignmentCompletionCard({
     ...row,
     originalIndex: index
   }));
-  const rows = gradeSortDirection
-    ? sortWritingAssignmentStudentGradeRows(indexedRows, gradeSortDirection)
-    : indexedRows;
-  const sortLabel = gradeSortDirection === "asc"
-    ? "正确率 / 得分：当前升序，点击改为降序"
-    : gradeSortDirection === "desc"
-      ? "正确率 / 得分：当前降序，点击改为升序"
-      : "按正确率 / 得分从低到高排序";
+  const rows = sortWritingAssignmentStudentRows(indexedRows, sort);
+  const onSort = (key: string) => setSort((current) =>
+    nextTableSortState(current, key)
+  );
 
   return (
     <section className={`${ASSIGNMENT_CARD_CLASS} p-4 sm:p-5`}>
@@ -203,38 +197,34 @@ function StudentAssignmentCompletionCard({
         <table className="w-full min-w-[840px] border-collapse text-left text-sm">
           <thead className="bg-student-bg text-student-muted">
             <tr>
-              <th className="px-4 py-3 font-semibold">题目</th>
-              <th className="px-4 py-3 font-semibold">截止时间</th>
-              <th className="px-4 py-3 font-semibold">状态</th>
-              <th
-                aria-sort={
-                  gradeSortDirection === "asc"
-                    ? "ascending"
-                    : gradeSortDirection === "desc"
-                      ? "descending"
-                      : "none"
-                }
+              <SortableTableHeader
                 className="px-4 py-3 font-semibold"
-              >
-                <button
-                  aria-label={sortLabel}
-                  className="inline-flex items-center gap-1 font-semibold text-student-muted transition hover:text-student-text"
-                  onClick={() => setGradeSortDirection((current) =>
-                    current === "asc" ? "desc" : "asc"
-                  )}
-                  title={sortLabel}
-                  type="button"
-                >
-                  正确率 / 得分
-                  {gradeSortDirection === "asc" ? (
-                    <ArrowUp aria-hidden="true" size={13} />
-                  ) : gradeSortDirection === "desc" ? (
-                    <ArrowDown aria-hidden="true" size={13} />
-                  ) : (
-                    <ArrowUpDown aria-hidden="true" size={13} />
-                  )}
-                </button>
-              </th>
+                label="题目"
+                onSort={onSort}
+                sort={sort}
+                sortKey="item"
+              />
+              <SortableTableHeader
+                className="px-4 py-3 font-semibold"
+                label="截止时间"
+                onSort={onSort}
+                sort={sort}
+                sortKey="due"
+              />
+              <SortableTableHeader
+                className="px-4 py-3 font-semibold"
+                label="状态"
+                onSort={onSort}
+                sort={sort}
+                sortKey="status"
+              />
+              <SortableTableHeader
+                className="px-4 py-3 font-semibold"
+                label="正确率 / 得分"
+                onSort={onSort}
+                sort={sort}
+                sortKey="grade"
+              />
               <th className="px-4 py-3 text-right font-semibold">操作</th>
             </tr>
           </thead>

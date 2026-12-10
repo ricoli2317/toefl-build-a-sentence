@@ -1,12 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import { ASSIGNMENT_CARD_CLASS } from "@/components/assignments/AssignmentPresentation";
-import type {
-  AssignmentOverview,
-  AssignmentOverviewCell,
-  AssignmentOverviewColumn,
-  AssignmentOverviewRow
+import { SortableTableHeader } from "@/components/teacher/SortableTableHeader";
+import {
+  ASSIGNMENT_OVERVIEW_LATEST_PRACTICE_SORT_KEY,
+  ASSIGNMENT_OVERVIEW_PROGRESS_SORT_KEY,
+  ASSIGNMENT_OVERVIEW_STUDENT_SORT_KEY,
+  sortAssignmentOverviewRows,
+  type AssignmentOverview,
+  type AssignmentOverviewCell,
+  type AssignmentOverviewColumn,
+  type AssignmentOverviewRow
 } from "@/lib/assignmentOverview";
+import { nextTableSortState, type TableSortState } from "@/lib/tableSorting";
 import { formatLatestPracticeAt } from "@/lib/teacherStudentOverview";
 
 /**
@@ -15,16 +22,22 @@ import { formatLatestPracticeAt } from "@/lib/teacherStudentOverview";
  * Columns are exactly the item types of the current Assignment Group, in
  * group order. The first line of every item cell is the completion count; the
  * second line is the secondary grade line (accuracy for BAS / Reading,
- * published teacher score for WE / AD). The summary row only exists for a
- * class Assignment; a one-to-one Assignment renders the same table with the
- * single student and no extra row.
+ * published teacher score for WE / AD). Every column is client-sortable; the
+ * 全班汇总 row stays outside the sort and is always rendered last. The summary
+ * row only exists for a class Assignment; a one-to-one Assignment renders the
+ * same table with the single student and no extra row.
  */
 export function TeacherAssignmentOverviewTable({
   overview
 }: {
   overview: AssignmentOverview;
 }) {
+  const [sort, setSort] = useState<TableSortState>(null);
   if (overview.columns.length === 0 || overview.rows.length === 0) return null;
+  const rows = sortAssignmentOverviewRows(overview, sort);
+  const onSort = (key: string) => setSort((current) =>
+    nextTableSortState(current, key)
+  );
   return (
     <section
       className={`${ASSIGNMENT_CARD_CLASS} min-w-0 p-4 sm:p-5`}
@@ -39,22 +52,41 @@ export function TeacherAssignmentOverviewTable({
           <caption className="sr-only">作业总览</caption>
           <thead className="bg-student-bg text-student-muted">
             <tr>
-              <th className="whitespace-nowrap px-4 py-3 font-semibold" scope="col">学生</th>
-              <th className="whitespace-nowrap px-4 py-3 font-semibold" scope="col">最近练习</th>
-              <th className="whitespace-nowrap px-4 py-3 font-semibold" scope="col">作业进度</th>
+              <SortableTableHeader
+                className="whitespace-nowrap px-4 py-3 font-semibold"
+                label="学生"
+                onSort={onSort}
+                sort={sort}
+                sortKey={ASSIGNMENT_OVERVIEW_STUDENT_SORT_KEY}
+              />
+              <SortableTableHeader
+                className="whitespace-nowrap px-4 py-3 font-semibold"
+                label="最近练习"
+                onSort={onSort}
+                sort={sort}
+                sortKey={ASSIGNMENT_OVERVIEW_LATEST_PRACTICE_SORT_KEY}
+              />
+              <SortableTableHeader
+                className="whitespace-nowrap px-4 py-3 font-semibold"
+                label="作业进度"
+                onSort={onSort}
+                sort={sort}
+                sortKey={ASSIGNMENT_OVERVIEW_PROGRESS_SORT_KEY}
+              />
               {overview.columns.map((column) => (
-                <th
+                <SortableTableHeader
                   className="min-w-[8.5rem] whitespace-nowrap px-4 py-3 font-semibold"
                   key={column.taskType}
-                  scope="col"
-                >
-                  {column.label}
-                </th>
+                  label={column.label}
+                  onSort={onSort}
+                  sort={sort}
+                  sortKey={column.taskType}
+                />
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-student-border">
-            {overview.rows.map((row) => (
+            {rows.map((row) => (
               <tr key={row.studentId}>
                 <td className="whitespace-nowrap px-4 py-3 font-semibold text-student-text">
                   {row.studentName}

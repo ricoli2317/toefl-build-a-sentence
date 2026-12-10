@@ -24,6 +24,12 @@ import {
   type CategoryAssignmentManifest
 } from "./categoryAssignment.ts";
 import type { AssignmentOverview } from "./assignmentOverview.ts";
+import {
+  sortTableRows,
+  sortableTimestamp,
+  type TableSortState,
+  type TableSortValue
+} from "./tableSorting.ts";
 
 export type WritingAssignmentQuestionSource = "question_bank" | "custom";
 export type WritingAssignmentPracticeResolution = {
@@ -964,6 +970,110 @@ export function writingAssignmentStudentGradeSortValue(
   return null;
 }
 
+export type WritingAssignmentStudentSortKey = "item" | "due" | "status" | "grade";
+
+export type WritingAssignmentStudentRowStatus =
+  | "overdue"
+  | "pending"
+  | "in_progress"
+  | "submitted"
+  | "completed";
+
+type WritingAssignmentStudentStatusSource = Pick<
+  WritingAssignmentStudentDetail,
+  | "completed"
+  | "has_attempt"
+  | "latest_review_status"
+  | "latest_submitted_attempt_id"
+  | "status"
+>;
+
+const WRITING_ASSIGNMENT_STUDENT_STATUS_RANK: Record<
+  WritingAssignmentStudentRowStatus,
+  number
+> = {
+  overdue: 0,
+  pending: 1,
+  in_progress: 2,
+  submitted: 3,
+  completed: 4
+};
+
+/**
+ * The exact state shown by the row badge: 已逾期 / 等待（未开始）/ 进行中 /
+ * 已提交，等待批改 / 已完成. `late_completed` intentionally shares the
+ * submitted or completed state, because the badge does not render a separate
+ * late state.
+ */
+export function writingAssignmentStudentRowStatus(
+  progress: WritingAssignmentStudentStatusSource
+): WritingAssignmentStudentRowStatus {
+  const published = progress.latest_review_status === "published";
+  if (progress.completed || published) return "completed";
+  if (progress.latest_submitted_attempt_id) return "submitted";
+  if (progress.has_attempt) return "in_progress";
+  if (progress.status === "overdue") return "overdue";
+  return "pending";
+}
+
+export function writingAssignmentStudentStatusSortRank(
+  progress: WritingAssignmentStudentStatusSource
+) {
+  return WRITING_ASSIGNMENT_STUDENT_STATUS_RANK[
+    writingAssignmentStudentRowStatus(progress)
+  ];
+}
+
+type WritingAssignmentStudentSortRow = {
+  assignment: {
+    due_at?: string | null;
+    task_type: AssignmentItemType;
+  };
+  originalIndex?: number;
+  progress: WritingAssignmentStudentDetail;
+};
+
+export function writingAssignmentStudentSortValues(
+  row: WritingAssignmentStudentSortRow,
+  key: string
+): ReadonlyArray<TableSortValue> {
+  switch (key) {
+    case "item":
+      return [row.originalIndex ?? 0];
+    case "due":
+      return [sortableTimestamp(row.assignment.due_at)];
+    case "status":
+      return [writingAssignmentStudentStatusSortRank(row.progress)];
+    case "grade":
+      return [writingAssignmentStudentGradeSortValue(
+        writingAssignmentStudentGradeDisplay({
+          grade: row.progress.grade,
+          publishedScore: row.progress.published_score,
+          submitted: Boolean(row.progress.latest_submitted_attempt_id),
+          taskType: row.assignment.task_type
+        })
+      )];
+    default:
+      return [null];
+  }
+}
+
+/**
+ * One stable sort for every sortable student-detail column. The visible 第 N
+ * 篇 number is carried separately by `originalIndex`, so sorting never
+ * renumbers the original Assignment order.
+ */
+export function sortWritingAssignmentStudentRows<
+  T extends WritingAssignmentStudentSortRow
+>(
+  rows: ReadonlyArray<T>,
+  sort: TableSortState
+): T[] {
+  return sortTableRows(rows, sort, (row, key) =>
+    writingAssignmentStudentSortValues(row, key)
+  );
+}
+
 /** Stable grade sort for one student's Assignment rows; missing grades stay last. */
 export function sortWritingAssignmentStudentGradeRows<
   T extends {
@@ -974,30 +1084,7 @@ export function sortWritingAssignmentStudentGradeRows<
   rows: ReadonlyArray<T>,
   direction: "asc" | "desc"
 ): T[] {
-  return rows
-    .map((row, index) => ({
-      index,
-      row,
-      value: writingAssignmentStudentGradeSortValue(
-        writingAssignmentStudentGradeDisplay({
-          taskType: row.assignment.task_type,
-          grade: row.progress.grade,
-          publishedScore: row.progress.published_score,
-          submitted: Boolean(row.progress.latest_submitted_attempt_id)
-        })
-      )
-    }))
-    .sort((left, right) => {
-      if (left.value === null || right.value === null) {
-        if (left.value === null && right.value === null) return left.index - right.index;
-        return left.value === null ? 1 : -1;
-      }
-      const compared = direction === "asc"
-        ? left.value - right.value
-        : right.value - left.value;
-      return compared || left.index - right.index;
-    })
-    .map((entry) => entry.row);
+  return sortWritingAssignmentStudentRows(rows, { direction, key: "grade" });
 }
 
 /**

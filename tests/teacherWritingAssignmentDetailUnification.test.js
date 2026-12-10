@@ -198,19 +198,24 @@ test("student completion is one card per student and one row per assignment", ()
   assert.match(shared, /第 \$\{index \+ 1\} 篇 · /);
 });
 
-test("the shared detail table adds the sortable 正确率 / 得分 column between 状态 and 操作", () => {
+test("the shared detail table supports sorting on every column except 操作", () => {
   const body = source(DETAIL_BODY);
-  assert.match(
-    body,
-    /<th className="px-4 py-3 font-semibold">状态<\/th>[\s\S]*?正确率 \/ 得分[\s\S]*?<th className="px-4 py-3 text-right font-semibold">操作<\/th>/
+  const sortableHeaders = body.match(/<SortableTableHeader[\s\S]*?\/>/g) ?? [];
+  assert.deepEqual(
+    sortableHeaders.map((block) => block.match(/label="([^"]+)"/)?.[1]),
+    ["题目", "截止时间", "状态", "正确率 / 得分"]
   );
-  assert.match(body, /aria-sort=/);
-  assert.match(body, /sortWritingAssignmentStudentGradeRows/);
+  assert.match(body, /<th className="px-4 py-3 text-right font-semibold">操作<\/th>/);
+  assert.match(body, /sortWritingAssignmentStudentRows/);
   assert.match(body, /writingAssignmentStudentGradeDisplay/);
   assert.match(body, /writingAssignmentStudentGradeLabel/);
   // Missing rows are ordered after graded rows by the shared sort helper, and
   // the visible 第 N 篇 numbering keeps the original Assignment position.
   assert.match(body, /originalIndex/);
+  const header = source("components/teacher/SortableTableHeader.tsx");
+  assert.match(header, /aria-sort=/);
+  assert.match(header, /ArrowUpDown/);
+  assert.match(header, /size=\{13\}/);
 });
 
 test("question preview and question progress are gone from Assignment Detail only", () => {

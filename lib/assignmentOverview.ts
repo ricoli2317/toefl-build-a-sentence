@@ -1,5 +1,12 @@
 import type { AssignmentItemType } from "./assignmentCatalog.ts";
 import { isWritingReviewItemType } from "./writingAssignments.ts";
+import {
+  sortTableRows,
+  sortableRatio,
+  sortableTimestamp,
+  type TableSortState,
+  type TableSortValue
+} from "./tableSorting.ts";
 
 /**
  * Teacher Assignment Detail overview.
@@ -80,6 +87,9 @@ export type AssignmentOverview = {
 };
 
 export const ASSIGNMENT_OVERVIEW_SUMMARY_NAME = "全班汇总";
+export const ASSIGNMENT_OVERVIEW_STUDENT_SORT_KEY = "student";
+export const ASSIGNMENT_OVERVIEW_LATEST_PRACTICE_SORT_KEY = "latestPractice";
+export const ASSIGNMENT_OVERVIEW_PROGRESS_SORT_KEY = "progress";
 
 /**
  * Type columns use the same short names teachers already use in the
@@ -234,4 +244,45 @@ function averageWritingScore(items: ReadonlyArray<AssignmentOverviewItem>) {
 function percentage(value: number, total: number) {
   if (total <= 0) return 0;
   return Math.min(100, Math.max(0, Math.round((value / total) * 100)));
+}
+
+/**
+ * Client-side sort for the 作业总览 rows. The 全班汇总 row is intentionally
+ * excluded: the table renders it separately and keeps it fixed at the bottom.
+ * Type columns use their already-computed accuracy / average score first and
+ * the type's own completion ratio as the secondary value.
+ */
+export function sortAssignmentOverviewRows(
+  overview: Pick<AssignmentOverview, "columns" | "rows">,
+  sort: TableSortState
+): AssignmentOverviewRow[] {
+  return sortTableRows(overview.rows, sort, (row, key) =>
+    assignmentOverviewSortValues(overview, row, key)
+  );
+}
+
+function assignmentOverviewSortValues(
+  overview: Pick<AssignmentOverview, "columns">,
+  row: AssignmentOverviewRow,
+  key: string
+): ReadonlyArray<TableSortValue> {
+  if (key === ASSIGNMENT_OVERVIEW_STUDENT_SORT_KEY) return [row.studentName];
+  if (key === ASSIGNMENT_OVERVIEW_LATEST_PRACTICE_SORT_KEY) {
+    return [sortableTimestamp(row.latestPracticeAt)];
+  }
+  if (key === ASSIGNMENT_OVERVIEW_PROGRESS_SORT_KEY) {
+    return [sortableRatio(row.completedCount, row.assignedCount)];
+  }
+  const column = overview.columns.find((candidate) => candidate.taskType === key);
+  if (!column) return [null];
+  const cell = row.cells.find((candidate) => candidate.taskType === key);
+  if (!cell) return [null];
+  const primary = column.gradeKind === "accuracy"
+    ? cell.accuracyPercent
+    : cell.averageScore;
+  if (typeof primary !== "number" || !Number.isFinite(primary)) return [null];
+  return [
+    primary,
+    sortableRatio(cell.completedCount, cell.assignedCount)
+  ];
 }
